@@ -14,6 +14,8 @@ import ctypes
 
 from ctypes import wintypes
 
+import datetime
+
 import hashlib
 
 import importlib.util
@@ -1558,6 +1560,8 @@ DEFAULT_LOCALES = {
 
         "reset_map_success": "Default XInput gamepad mapping restored successfully.",
 
+        "err_boot_failed": "Failed to start the game process:",
+
         "confirm_close": "The game is currently running. Stop game and close launcher?"
 
     },
@@ -1681,6 +1685,8 @@ DEFAULT_LOCALES = {
         "confirm_reset_map": "Hapus pengaturan mapping stik dan kembalikan ke default?",
 
         "reset_map_success": "Mapping stik bawaan XInput berhasil dipulihkan.",
+
+        "err_boot_failed": "Gagal memulai proses game:",
 
         "confirm_close": "Game sedang berjalan. Hentikan game dan tutup launcher?"
 
@@ -4068,13 +4074,15 @@ class Launcher(tk.Tk):
 
 
 
-    def t(self, key, **kwargs):
+    def t(self, key, default=None, **kwargs):
 
         """Retrieve localized string with format argument interpolation."""
 
         table = self.locales.get(self.lang, {})
 
-        text = table.get(key, self.locales.get("id", {}).get(key, self.locales.get("en", {}).get(key, key)))
+        fallback = key if default is None else default
+
+        text = table.get(key, self.locales.get("id", {}).get(key, self.locales.get("en", {}).get(key, fallback)))
 
         if kwargs:
 
