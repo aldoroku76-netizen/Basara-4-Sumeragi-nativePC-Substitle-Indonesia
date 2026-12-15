@@ -1,11 +1,27 @@
-Basara 4 PC - oleh Timotius (v1.1.0)
+Basara 4 PC - oleh Timotius (v1.1.1)
 ====================================
 Copyright (c) 2026 Timotius
 Sengoku Basara 4 Sumeragi (PS4, CUSA01159) berjalan secara native di Windows x64.
 Perangkat lunak bebas, GNU GPL v2 atau versi lebih baru. Kredit: NOTICE.md. Tidak termasuk file game.
 GitHub: https://github.com/aldoroku76-netizen/Basara-4-Sumeragi-ver.Masamune-nativePC-
 
-Pembaruan di v1.1.0
+Pembaruan di v1.1.1
+  - Patch Tekstur UI PS4 (.tex v157) & 41 Nama Panglima Latin (270 Tekstur / 12 Arsip UI):
+    * Pipeline codec PS4 GCN 1D Morton swizzle + YCbCr-BC3 (scripts\basara_tex_tool.py &
+      scripts\basara_tex_patches.py) mengganti 270 tekstur UI unik (559 injeksi pada 12 arsip UI)
+      tanpa menyentuh folder game\.
+    * Seluruh 41 nama panglima (Sanada Yukimura, Date Masamune, Oda Nobunaga, dst.) kini tampil
+      dalam huruf Latin tajam pada kaligrafi Pilih Karakter (charasele_01), nameplate HUD/Pause/
+      Persiapan (cp_name_pl), Galeri (gallery_name_pl), Tukar Hadiah (coin_name), ID (id_name),
+      dan Kronik (nenpyo_name_pl).
+    * 28 atlas UI inti kini berbahasa Indonesia: prompt Title Screen, 6 tombol Menu Utama +
+      deskripsi vertikal, Pilih Panglima, pop-up Lanjutkan/Mulai Baru/Pilih Rute, Rute Tersedia,
+      Menu Jeda (Pause), Persiapan Pertempuran, Pengaturan, Peringkat (Shogun-Ronin), dan Stat.
+  - Perbaikan Nama Stage Free Battle (msg_mission_name_jpn):
+    * Memperbaiki pergeseran indeks +1 sehingga stage yang sebelumnya tampil sebagai titik "."
+      kini tampil benar (Oda - Kastil Azuchi, Echizen - Kastil Kitanoshou, Dojo Takeda).
+
+Pembaruan di v1.1.0 (Termasuk)
   - Bahasa Game Indonesia (ID) vs Original (JP) dengan 4x --mount VFS:
     * Switch Bahasa Game di Kartu Lokasi Game memungkinkan pergantian bahasa di dalam game tanpa
       mengubah file asli di game\ melalui hingga 4 VFS --mount simultan:

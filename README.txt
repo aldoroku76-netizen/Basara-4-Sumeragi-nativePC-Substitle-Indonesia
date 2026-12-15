@@ -1,10 +1,25 @@
-Basara 4 PC - by Timotius (v1.1.0)
+Basara 4 PC - by Timotius (v1.1.1)
 ==================================
 Sengoku Basara 4 Sumeragi (PS4, CUSA01159) running natively on Windows x64.
 Free software, GNU GPL v2 or later. Credits: NOTICE.md. No game files are included.
 GitHub: https://github.com/aldoroku76-netizen/Basara-4-Sumeragi-ver.Masamune-nativePC-
 
-What's new in v1.1.0
+What's new in v1.1.1
+  - PS4 .tex v157 UI & 41-Character Latin Nameplate Localization (270 Unique TEX / 12 UI ARCs):
+    * Native PS4 GCN 1D Morton swizzle + YCbCr-BC3 pipeline (scripts\basara_tex_tool.py &
+      scripts\basara_tex_patches.py) replaces 270 unique UI textures (559 ARC injections across
+      12 UI archives) non-destructively without modifying game\.
+    * All 41 playable character nameplates now display in sharp Latin typography across Character
+      Select calligraphy (charasele_01), HUD/Pause/Prepare nameplates (cp_name_pl), Gallery
+      (gallery_name_pl), Prize Exchange (coin_name), ID cards (id_name), and Chronicle (nenpyo_name_pl).
+    * 28 core UI atlases translated to Indonesian: Title prompt, 6 Main Menu buttons + vertical
+      descriptions, Character Select header/routes/pop-ups, Pause Menu, Battle Prepare, Weapon
+      Setup, Settings, Ranks (Shogun-Ronin), and Stat labels.
+  - Free Battle Stage Name Fix (msg_mission_name_jpn):
+    * Fixed a -1 index shift so formerly "." stage entries display accurately (Oda - Kastil Azuchi,
+      Echizen - Kastil Kitanoshou, Dojo Takeda).
+
+Included from v1.1.0
   - In-Game Language Switch (Original JP | Indonesia ID) with 4x --mount VFS:
     * Card 1 selector mounts clean Bahasa Indonesia localization non-destructively across up to
       4 targets: game_common.arc, rom\ui, rom\pl (40 character GMDs, 100%), and rom\st

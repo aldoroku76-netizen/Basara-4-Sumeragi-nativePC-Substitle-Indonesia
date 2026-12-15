@@ -1,6 +1,6 @@
 # 戦国BASARA4 皇 — Sengoku Basara 4 Sumeragi (Native PC Port & Launcher)
 
-![Release](https://img.shields.io/badge/Release-v1.1.0-d62828?style=for-the-badge)
+![Release](https://img.shields.io/badge/Release-v1.1.1-d62828?style=for-the-badge)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=for-the-badge&logo=windows)
 ![Graphics](https://img.shields.io/badge/Graphics-Vulkan%201.3%20%7C%20FSR%201.0-1269D8?style=for-the-badge&logo=vulkan)
 ![Runtime](https://img.shields.io/badge/Runtime-Python%203.12%20%2B%20Ponytail%20x86__64-D6A63A?style=for-the-badge&logo=python)
@@ -13,9 +13,18 @@
 
 ---
 
-## 🆕 What's New in `v1.1.0`
+## 🆕 What's New in `v1.1.1`
 
-### Full Indonesian Localization & 4× `--mount` VFS Pipeline
+### PS4 `.tex` v157 UI & Character Nameplate Localization + Stage Index Fix
+- **Native PS4 `.tex` v157 (`0x2A` YCbCr-BC3 + GCN 1D Morton Swizzle) Pipeline (`scripts/basara_tex_tool.py` & `scripts/basara_tex_patches.py`):**
+  - Replaced **270 unique UI textures** (**559 total ARC replacements across 12 UI archives**: `game_common.arc`, `title.arc`, `battle_prepare.arc`, `pause.arc`, `config.arc`, `coinShopTex.arc`, `game.arc`, `init.arc`, `win_result.arc`, `lose_result.arc`, `total_result.arc`, `gallery_his.arc`) while preserving 100% of existing translated `.gmd` strings and leaving `game/CUSA01159` completely untouched.
+  - **All 41 Character Nameplates in Crisp Latin (`242` textures across 6 families):** Vertical Character Select calligraphy (`charasele_01`), HUD/Pause/Battle Prepare/Select nameplates (`cp_name_pl` including alternate costume rows), Gallery (`gallery_name_pl`), Prize Exchange (`coin_name`), accented ID cards (`id_name`), and Chronicle plaques (`nenpyo_name_pl`).
+  - **Core Indonesian UI Atlases (`28` atlases):** Title Screen prompt (`Tekan Tombol Touchpad`), Main Menu 6 buttons & vertical mode descriptions (`Sengoku Creation`, `Pertempuran Bebas`, `Galeri`, `Pengaturan`, `Panduan`, `Toko Basara`), Character Select headers/routes/pop-ups (`Pilih Panglima`, `Lanjutkan`, `Mulai Baru`, `Pilih Rute`, `Rute Tersedia`, `Rute Drama`, `Rute Anime`), Battle Prepare, Weapon Setup, Pause Menu, Settings, Ranks (`Shogun`–`Ronin`), and Stat labels (`HP`, `Serangan`, `Pertahanan`).
+- **Free Battle Stage Name Fix (`msg_mission_name_jpn`):** Resolved a `-1` index shift in `ui\msg\msg_mission_name_jpn` so formerly dot-placeholder stages now display accurately (`Oda - Kastil Azuchi`, `Echizen - Kastil Kitanoshou`, `Dojo Takeda`).
+
+---
+
+## 🛠️ Included from `v1.1.0` — Full Indonesian GMD Localization & 4× `--mount` VFS Pipeline
 - **In-Game Language Switch (`Original (JP)` | `Indonesia (ID)`):** Dedicated Card 1 selector toggles between authentic untouched Japanese and Bahasa Indonesia without modifying a single byte in `game/CUSA01159`.
 - **Expanded 4-Layer VFS Overrides (`--mount`):** Launcher automatically validates/synchronizes NTFS hardlinks & directory junctions (`_ensure_mod_vfs_tree`) across up to 4 mount targets (within the runtime's 8-mount cap):
   1. `/app0/nativePS4/rom/game_common.arc` (Core UI, Weapons, Skills, Inscriptions, Costumes, Items, BGM)
@@ -115,7 +124,7 @@
 
 ## 🚀 How to Install & Use
 
-1. **Download Release `v1.1.0`:**
+1. **Download Release `v1.1.1`:**
    - Download the latest release from [Releases](https://github.com/aldoroku76-netizen/Basara-4-Sumeragi-ver.Masamune-nativePC-/releases) and extract it to your PC.
 2. **Place Your Game Files in `/game`:**
    - Copy your extracted *Sengoku Basara 4 Sumeragi* (`CUSA01159`) directory (containing `eboot.bin` and `sce_sys/param.sfo`) into `game/CUSA01159/`:

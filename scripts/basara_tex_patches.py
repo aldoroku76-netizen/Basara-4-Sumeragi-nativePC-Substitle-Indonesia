@@ -1,0 +1,1304 @@
+"""Atlas and character nameplate patch definitions for Basara 4 Sumeragi PS4 UI textures."""
+import numpy as np
+from PIL import Image
+
+from basara_tex_tool import (
+    CHARACTER_NAMES,
+    FONT_SANS,
+    FONT_SERIF,
+    patch_box,
+    render_fitted_label,
+)
+
+
+def _clear_full(im: Image.Image) -> Image.Image:
+    return Image.new("RGBA", im.size, (0, 0, 0, 0))
+
+
+def _clear_rects(im: Image.Image, rects: list[tuple[int, int, int, int]]) -> Image.Image:
+    arr = np.array(im)
+    for x0, y0, x1, y1 in rects:
+        arr[max(0, y0):min(im.height, y1), max(0, x0):min(im.width, x1)] = 0
+    return Image.fromarray(arr, "RGBA")
+
+
+def _fill_plate_patch(
+    im: Image.Image,
+    box: tuple[int, int, int, int],
+    plate_sample_xy: tuple[int, int],
+    text: str,
+    dark_plate: bool = False,
+    exact_sample: bool = False,
+    solid_rgba: tuple[int, int, int, int] | None = None,
+    **kwargs,
+) -> Image.Image:
+    """Fill inside a solid/textured badge preserving its colored plate, then draw crisp text."""
+    x0, y0, x1, y1 = box
+    arr = np.array(im)
+    if solid_rgba is not None:
+        bg_px = np.array(solid_rgba, dtype=np.uint8)
+    elif exact_sample:
+        sx, sy = plate_sample_xy
+        bg_px = arr[sy, sx].copy()
+    else:
+        region = arr[y0:y1, x0:x1]
+        lum = region[:, :, 0].astype(np.int16) + region[:, :, 1] + region[:, :, 2]
+        a = region[:, :, 3]
+        if dark_plate:
+            cand = region[(a > 180) & (lum >= 60) & (lum <= 340)]
+        else:
+            cand = region[(a > 200) & (lum >= 140) & (lum <= 580)]
+        if len(cand) > 0:
+            bg_px = np.median(cand, axis=0).astype(np.uint8)
+        else:
+            sx, sy = plate_sample_xy
+            bg_px = arr[sy, sx].copy()
+    arr[y0:y1, x0:x1] = bg_px
+    out = Image.fromarray(arr, "RGBA")
+    lbl = render_fitted_label(text, x1 - x0, y1 - y0, **kwargs)
+    out.alpha_composite(lbl, (x0, y0))
+    return out
+
+
+def _sample_accent_color(im: Image.Image, max_x: int = 240) -> tuple[int, int, int, int]:
+    """Sample saturated accent color from initial kanji strokes (e.g. id_name)."""
+    arr = np.array(im)
+    sub = arr[:, :min(max_x, im.width)]
+    a = sub[:, :, 3]
+    r = sub[:, :, 0].astype(np.int16)
+    g = sub[:, :, 1].astype(np.int16)
+    b = sub[:, :, 2].astype(np.int16)
+    chroma = np.maximum(np.maximum(r, g), b) - np.minimum(np.minimum(r, g), b)
+    mask = (a > 120) & (chroma > 35)
+    ys, xs = np.where(mask)
+    if len(xs) == 0:
+        return (255, 224, 128, 255)
+    idx = int(np.argmax(chroma[ys, xs]))
+    c = sub[ys[idx], xs[idx]]
+    return (int(c[0]), int(c[1]), int(c[2]), 255)
+
+
+def build_cp_name_pl(orig: Image.Image, cid: int) -> Image.Image:
+    """Horizontal nameplate centered at cx=160 inside x=[0..320] (Game UV crop)."""
+    out = _clear_full(orig)
+    names = CHARACTER_NAMES[cid]
+    row_boxes = [
+        (62, 8, 304, 56),
+        (62, 64, 304, 120),
+        (62, 126, 304, 184),
+    ]
+    for idx, name in enumerate(names[: len(row_boxes)]):
+        patch_box(
+            out,
+            row_boxes[idx],
+            name,
+            font_path=FONT_SERIF,
+            fill=(255, 255, 255, 255),
+            stroke_fill=(8, 10, 16, 255),
+            stroke_ratio=0.09,
+            vertical=False,
+            align="center",
+            pad=3,
+        )
+    return out
+
+
+def build_charasele_01(orig: Image.Image, cid: int) -> Image.Image:
+    """Large vertical calligraphy name shown beside character portrait on Character Select."""
+    out = _clear_full(orig)
+    name = CHARACTER_NAMES[cid][0].upper()
+    patch_box(
+        out,
+        (38, 10, 218, 630),
+        name,
+        font_path=FONT_SERIF,
+        fill=(255, 255, 255, 255),
+        stroke_fill=(8, 10, 16, 255),
+        stroke_ratio=0.09,
+        glow_color=(255, 220, 150, 165),
+        glow_radius=3.0,
+        vertical=True,
+        pad=6,
+    )
+    return out
+
+
+def build_gallery_name_pl(orig: Image.Image, cid: int) -> Image.Image:
+    out = _clear_full(orig)
+    patch_box(
+        out,
+        (36, 24, 476, 104),
+        CHARACTER_NAMES[cid][0],
+        font_path=FONT_SERIF,
+        fill=(255, 255, 255, 255),
+        stroke_fill=(8, 10, 16, 255),
+        stroke_ratio=0.09,
+        vertical=False,
+        align="center",
+        pad=4,
+    )
+    return out
+
+
+def build_coins_name(orig: Image.Image, cid: int) -> Image.Image:
+    """Left-aligned Prize Exchange character nameplate inside x=[8..360]."""
+    out = _clear_full(orig)
+    patch_box(
+        out,
+        (8, 12, 360, 86),
+        CHARACTER_NAMES[cid][0],
+        font_path=FONT_SERIF,
+        fill=(255, 255, 255, 255),
+        stroke_fill=(8, 10, 16, 255),
+        stroke_ratio=0.09,
+        vertical=False,
+        align="left",
+        pad=3,
+    )
+    return out
+
+
+def build_id_name(orig: Image.Image, cid: int) -> Image.Image:
+    out = _clear_full(orig)
+    accent = _sample_accent_color(orig)
+    names = CHARACTER_NAMES[cid]
+    patch_box(
+        out,
+        (32, 32, 480, 224),
+        names[0],
+        font_path=FONT_SERIF,
+        fill=(245, 245, 248, 255),
+        accent_first=accent,
+        stroke_fill=(10, 12, 18, 255),
+        stroke_ratio=0.08,
+        vertical=False,
+        align="center",
+        pad=6,
+    )
+    if orig.width >= 1024 and len(names) >= 3:
+        patch_box(
+            out,
+            (544, 32, 992, 224),
+            names[2],
+            font_path=FONT_SERIF,
+            fill=(245, 245, 248, 255),
+            accent_first=accent,
+            stroke_fill=(10, 12, 18, 255),
+            stroke_ratio=0.08,
+            vertical=False,
+            align="center",
+            pad=6,
+        )
+    return out
+
+
+def build_nenpyo_name_pl(orig: Image.Image, cid: int) -> Image.Image:
+    """Preserve dark plaque plate (alpha ~238), clear text area to dark plaque tone."""
+    out = orig.copy()
+    arr = np.array(out)
+    arr[20:492, 20:108] = np.array([10, 12, 12, int(arr[2, 2, 3])], dtype=np.uint8)
+    out = Image.fromarray(arr, "RGBA")
+    lbl = render_fitted_label(
+        CHARACTER_NAMES[cid][0],
+        84,
+        464,
+        font_path=FONT_SERIF,
+        fill=(245, 245, 248, 255),
+        stroke_fill=(6, 8, 10, 255),
+        stroke_ratio=0.08,
+        vertical=True,
+        pad=4,
+    )
+    out.alpha_composite(lbl, (22, 24))
+    return out
+
+
+# ---- Step 3 Priority Core UI Atlas Builders ----
+
+def build_title_000(orig: Image.Image) -> Image.Image:
+    out = orig.copy()
+    patch_box(
+        out,
+        (4, 770, 764, 862),
+        "Tekan Tombol Touchpad",
+        font_path=FONT_SERIF,
+        fill=(255, 255, 255, 255),
+        stroke_fill=(8, 10, 16, 255),
+        stroke_ratio=0.11,
+        vertical=False,
+        align="center",
+        pad=4,
+    )
+    return out
+
+
+def build_title_003(orig: Image.Image) -> Image.Image:
+    out = _clear_rects(orig, [(192, 0, 1024, 1024)])
+    descs = [
+        ((960, 4, 1022, 926), "Jadilah pahlawan Sengoku dan ciptakan era dengan tekadmu."),
+        ((896, 4, 958, 926), "Pilih panglima serta medan tempur secara bebas."),
+        ((832, 4, 894, 860), "Nikmati profil panglima, video, dan musik game."),
+        ((768, 4, 830, 946), "Atur kontroler serta berbagai pengaturan game."),
+        ((704, 4, 766, 720), "Baca panduan elektronik resmi game ini."),
+        ((640, 4, 702, 910), "Beli atau kelola konten unduhan (DLC)."),
+        ((576, 4, 638, 600), "Lihat profil panglima dan koleksi suara."),
+        ((512, 4, 574, 940), "Lihat kronik sejarah panglima yang telah tamat."),
+        ((448, 4, 510, 760), "Tonton ulang seluruh video di dalam game."),
+        ((384, 4, 446, 740), "Putar seluruh lagu dan musik di dalam game."),
+        ((320, 4, 382, 600), "Periksa catatan rekor pertempuran Anda."),
+        ((256, 4, 318, 760), "Lihat daftar senjata, inskripsi, dan koleksi."),
+        ((192, 4, 254, 780), "Periksa Buku Bingo Buronan."),
+    ]
+    for box, txt in descs:
+        patch_box(
+            out,
+            box,
+            txt,
+            font_path=FONT_SANS,
+            fill=(255, 255, 255, 255),
+            stroke_fill=(8, 10, 16, 255),
+            stroke_ratio=0.08,
+            vertical=True,
+            pad=4,
+        )
+    return out
+
+
+def build_charasele_00_01(orig: Image.Image) -> Image.Image:
+    # Clear strictly around all text regions, preserving pill (0..186,0..64), "NEW" (380..512,0..64),
+    # curved arrow (179..220,188..248), silver bar (222..442,190..280), checkbox (446..512,190..260),
+    # and bottom underline (272..512,450..462)
+    out = _clear_rects(orig, [
+        (190, 0, 380, 62),
+        (0, 64, 512, 188),
+        (0, 188, 178, 304),
+        (178, 224, 222, 304),
+        (0, 286, 512, 450),
+        (0, 450, 272, 512),
+        (272, 462, 512, 512),
+    ])
+    items = [
+        ((192, 2, 288, 60), "Normal", (245, 245, 248, 255)),
+        ((292, 2, 376, 60), "Ten", (245, 245, 248, 255)),
+        ((2, 66, 126, 124), "Sulit", (245, 245, 248, 255)),
+        ((132, 66, 248, 124), "Ekstrem", (245, 245, 248, 255)),
+        ((250, 66, 380, 124), "Basara", (245, 245, 248, 255)),
+        ((384, 66, 510, 124), "Pilih", (255, 255, 255, 255)),
+        ((2, 130, 218, 186), "Mulai Baru", (255, 255, 255, 255)),
+        ((220, 130, 366, 186), "Kesulitan", (255, 255, 255, 255)),
+        ((368, 130, 510, 186), "Rute", (255, 255, 255, 255)),
+        ((2, 190, 176, 246), "Lanjutkan", (255, 255, 255, 255)),
+        ((2, 250, 114, 304), "Normal", (245, 245, 248, 255)),
+        ((118, 250, 222, 304), "Ekstrem", (245, 245, 248, 255)),
+        ((2, 304, 238, 346), "Pilih Rute", (255, 255, 255, 255)),
+        ((322, 304, 444, 348), "Sulit", (245, 245, 248, 255)),
+        ((448, 304, 510, 348), "Ten", (245, 245, 248, 255)),
+        ((2, 362, 254, 408), "Rute Drama", (255, 255, 255, 255)),
+        ((322, 356, 510, 402), "Basara", (245, 245, 248, 255)),
+        ((2, 412, 254, 458), "Rute Anime", (255, 255, 255, 255)),
+        ((326, 404, 510, 450), "Pilih Panglima", (255, 255, 255, 255)),
+        ((4, 464, 114, 510), "Ya", (255, 255, 255, 255)),
+        ((116, 464, 260, 510), "Tidak", (255, 255, 255, 255)),
+        ((290, 464, 510, 510), "Pilih 2P", (255, 255, 255, 255)),
+    ]
+    for box, txt, col in items:
+        patch_box(
+            out,
+            box,
+            txt,
+            font_path=FONT_SANS,
+            fill=col,
+            stroke_fill=(8, 10, 16, 255),
+            stroke_ratio=0.09,
+            vertical=False,
+            pad=3,
+        )
+    return out
+
+
+def build_charasele_00_04(orig: Image.Image) -> Image.Image:
+    out = _clear_rects(orig, [(0, 0, 636, 316), (636, 0, 1024, 116)])
+    patch_box(
+        out,
+        (2, 4, 626, 134),
+        "2P GABUNG!",
+        font_path=FONT_SERIF,
+        fill=(255, 245, 245, 255),
+        stroke_fill=(12, 8, 10, 255),
+        stroke_ratio=0.07,
+        glow_color=(255, 160, 160, 190),
+        glow_radius=3.5,
+        vertical=False,
+        pad=6,
+    )
+    patch_box(
+        out,
+        (2, 172, 616, 310),
+        "2P KELUAR",
+        font_path=FONT_SERIF,
+        fill=(255, 252, 240, 255),
+        stroke_fill=(12, 10, 8, 255),
+        stroke_ratio=0.07,
+        glow_color=(255, 215, 140, 190),
+        glow_radius=3.5,
+        vertical=False,
+        pad=6,
+    )
+    patch_box(
+        out,
+        (642, 4, 1020, 50),
+        "Rute Sengoku Creation",
+        font_path=FONT_SERIF,
+        fill=(255, 255, 255, 255),
+        stroke_fill=(8, 10, 16, 255),
+        stroke_ratio=0.09,
+        vertical=False,
+        pad=3,
+    )
+    patch_box(
+        out,
+        (642, 68, 1020, 112),
+        "Rute Tersedia",
+        font_path=FONT_SERIF,
+        fill=(220, 224, 232, 255),
+        stroke_fill=(8, 10, 16, 255),
+        stroke_ratio=0.09,
+        vertical=False,
+        pad=3,
+    )
+    return out
+
+
+def build_pause_000(orig: Image.Image) -> Image.Image:
+    out = _clear_rects(orig, [
+        (0, 0, 1024, 570),
+        (0, 570, 932, 632),
+        (0, 634, 190, 694),
+        (450, 634, 554, 694),
+    ])
+    gold_glow = (255, 200, 75, 210)
+    rows_pair = [
+        ((0, 0, 242, 76), (0, 96, 242, 166), "Daftar Skill"),
+        ((246, 0, 540, 76), (246, 96, 540, 166), "Panduan"),
+        ((548, 0, 980, 76), (548, 96, 980, 166), "Kontrol"),
+        ((0, 184, 296, 272), (0, 284, 296, 358), "Pengaturan"),
+        ((300, 184, 530, 272), (300, 284, 530, 358), "Ulangi"),
+        ((536, 184, 968, 272), (536, 284, 968, 358), "Pintasan"),
+        ((0, 380, 404, 466), (0, 480, 404, 554), "Ke Menu Utama"),
+        ((408, 380, 980, 466), (408, 480, 980, 554), "Ke Pilih Stage"),
+    ]
+    for glow_box, norm_box, txt in rows_pair:
+        patch_box(
+            out,
+            glow_box,
+            txt,
+            font_path=FONT_SERIF,
+            fill=(255, 255, 255, 255),
+            stroke_fill=(12, 10, 8, 255),
+            stroke_ratio=0.08,
+            glow_color=gold_glow,
+            glow_radius=4.0,
+            vertical=False,
+            pad=4,
+        )
+        patch_box(
+            out,
+            norm_box,
+            txt,
+            font_path=FONT_SERIF,
+            fill=(255, 255, 255, 255),
+            stroke_fill=(8, 10, 16, 255),
+            stroke_ratio=0.09,
+            vertical=False,
+            pad=4,
+        )
+    sub_items = [
+        ((4, 574, 186, 624), "Hadiah"),
+        ((190, 574, 376, 624), "Perolehan"),
+        ((380, 574, 564, 624), "Syarat Menang"),
+        ((568, 574, 926, 624), "Bingo Buronan"),
+        ((4, 638, 186, 690), "Kartu Game"),
+        ((456, 638, 548, 690), "Off"),
+    ]
+    for box, txt in sub_items:
+        patch_box(
+            out,
+            box,
+            txt,
+            font_path=FONT_SANS,
+            fill=(245, 245, 248, 255),
+            stroke_fill=(8, 10, 16, 255),
+            stroke_ratio=0.09,
+            vertical=False,
+            pad=3,
+        )
+    return out
+
+
+def build_common_002(orig: Image.Image) -> Image.Image:
+    out = _clear_full(orig)
+    patch_box(
+        out,
+        (12, 18, 244, 110),
+        "TAHAN",
+        font_path=FONT_SANS,
+        fill=(255, 255, 255, 255),
+        stroke_fill=(8, 10, 16, 255),
+        stroke_ratio=0.09,
+        vertical=False,
+        pad=4,
+    )
+    return out
+
+
+def build_common_004(orig: Image.Image) -> Image.Image:
+    out = _clear_full(orig)
+    ranks = [
+        ((0, 0, 308, 64), "Shogun", (255, 232, 130, 255)),
+        ((0, 64, 308, 128), "Daimyo", (235, 235, 238, 255)),
+        ((0, 148, 308, 240), "Samurai", (235, 235, 238, 255)),
+        ((312, 0, 512, 64), "Kapten", (235, 235, 238, 255)),
+        ((312, 64, 512, 128), "Ashigaru", (235, 235, 238, 255)),
+        ((312, 148, 512, 240), "Ronin", (235, 235, 238, 255)),
+    ]
+    for box, txt, col in ranks:
+        patch_box(
+            out,
+            box,
+            txt,
+            font_path=FONT_SERIF,
+            fill=col,
+            stroke_fill=(8, 10, 16, 255),
+            stroke_ratio=0.09,
+            vertical=False,
+            pad=4,
+        )
+    return out
+
+
+def build_common_021(orig: Image.Image) -> Image.Image:
+    out = _clear_rects(orig, [(0, 0, 512, 124)])
+    for box, txt, col in [
+        ((52, 4, 212, 60), "Ya", (255, 255, 255, 255)),
+        ((52, 64, 212, 120), "Tidak", (255, 255, 255, 255)),
+        ((308, 4, 468, 60), "Ya", (220, 224, 230, 255)),
+        ((308, 64, 468, 120), "Tidak", (220, 224, 230, 255)),
+    ]:
+        patch_box(
+            out,
+            box,
+            txt,
+            font_path=FONT_SANS,
+            fill=col,
+            stroke_fill=(8, 10, 16, 255),
+            stroke_ratio=0.09,
+            vertical=False,
+            pad=3,
+        )
+    return out
+
+
+def build_common_026(orig: Image.Image) -> Image.Image:
+    out = _clear_rects(orig, [(0, 48, 121, 176)])
+    for box, txt in [
+        ((4, 56, 118, 90), "HP"),
+        ((4, 92, 118, 126), "Serangan"),
+        ((4, 128, 118, 164), "Pertahanan"),
+    ]:
+        patch_box(
+            out,
+            box,
+            txt,
+            font_path=FONT_SANS,
+            fill=(235, 235, 240, 255),
+            stroke_fill=(8, 10, 16, 255),
+            stroke_ratio=0.09,
+            vertical=False,
+            align="right",
+            pad=2,
+        )
+    return out
+
+
+def build_mode_006(orig: Image.Image) -> Image.Image:
+    out = _clear_rects(orig, [(0, 448, 860, 512)])
+    for box, txt in [
+        ((4, 452, 146, 508), "Koban"),
+        ((150, 452, 310, 508), "Inro Penguat"),
+        ((314, 452, 420, 508), "Batu Asah"),
+        ((424, 452, 526, 508), "Baja"),
+        ((530, 452, 774, 508), "Palu Hoki"),
+        ((780, 452, 840, 508), "x"),
+    ]:
+        patch_box(
+            out,
+            box,
+            txt,
+            font_path=FONT_SANS,
+            fill=(235, 230, 215, 255),
+            stroke_fill=(8, 10, 16, 255),
+            stroke_ratio=0.09,
+            vertical=False,
+            pad=3,
+        )
+    return out
+
+
+def build_mode_009(orig: Image.Image) -> Image.Image:
+    # Clear transparent text regions while preserving panels, arrows (left of x=60, y=880..932),
+    # silver arrow badge frames (x=832..1020, y=618..754), and 1/2/3 seals at bottom
+    out = _clear_rects(orig, [
+        (864, 0, 960, 144),
+        (746, 224, 1024, 594),
+        (508, 608, 830, 776),
+        (430, 708, 840, 776),
+        (0, 770, 356, 882),
+        (56, 882, 236, 940),
+        (792, 772, 1024, 1016),
+        (706, 832, 792, 1016),
+    ])
+    items = [
+        ((870, 2, 956, 48), "Kartu"),
+        ((870, 48, 956, 94), "BGM"),
+        ((870, 94, 956, 140), "Dialog"),
+        ((768, 224, 944, 268), "Ganti Panglima"),
+        ((768, 270, 896, 308), "Putar"),
+        ((900, 270, 984, 308), "Dengar"),
+        ((768, 312, 964, 354), "[Kartu Tokoh]"),
+        ((768, 358, 964, 404), "[Kartu Laga]"),
+        ((768, 408, 904, 456), "Inskripsi"),
+        ((768, 460, 924, 506), "Urutkan"),
+        ((768, 526, 876, 586), "BGM"),
+        ((880, 526, 1002, 586), "Dialog"),
+        ((512, 608, 704, 658), "Atur Kartu"),
+        ((708, 616, 824, 668), "Lepas"),
+        ((512, 660, 704, 712), "Atur BGM"),
+        ((434, 712, 614, 766), "Tukar Hadiah"),
+        ((618, 712, 830, 766), "Kartu & BGM"),
+        ((2, 772, 174, 824), "P1 Aktif"),
+        ((178, 772, 348, 824), "P2 Keluar"),
+        ((2, 826, 174, 878), "P2 Aktif"),
+        ((178, 826, 348, 878), "P2 Gabung"),
+        ((60, 882, 232, 934), "Ganti Panglima"),
+        ((796, 772, 1004, 830), "Atur Kartu"),
+        ((712, 840, 796, 908), "BGM"),
+        ((800, 840, 1004, 908), "Atur BGM"),
+        ((712, 926, 796, 998), "Dialog"),
+        ((800, 926, 1004, 998), "Atur Dialog"),
+    ]
+    for box, txt in items:
+        patch_box(
+            out,
+            box,
+            txt,
+            font_path=FONT_SANS,
+            fill=(245, 245, 248, 255),
+            stroke_fill=(8, 10, 16, 255),
+            stroke_ratio=0.09,
+            vertical=False,
+            pad=2,
+        )
+    # Paint over badge text ONLY inside the three silver/teal arrow ribbon interiors
+    for b_box, sxy, b_txt in [
+        ((854, 646, 1018, 676), (844, 660), "Terkunci"),
+        ((854, 686, 1018, 718), (844, 702), "Terpasang"),
+        ((854, 728, 1018, 760), (844, 744), "Diputar"),
+    ]:
+        out = _fill_plate_patch(
+            out,
+            b_box,
+            sxy,
+            b_txt,
+            exact_sample=True,
+            font_path=FONT_SANS,
+            fill=(255, 255, 255, 255),
+            stroke_fill=(12, 16, 24, 255),
+            stroke_ratio=0.09,
+            vertical=False,
+            pad=2,
+        )
+    return out
+
+
+def build_mode_010(orig: Image.Image) -> Image.Image:
+    out = _clear_full(orig)
+    labels = [
+        ((0, 0, 444, 52), "[ Sengoku BASARA 4 ]"),
+        ((0, 52, 444, 102), "[ Sengoku BASARA ]"),
+        ((0, 102, 444, 152), "[ Sengoku BASARA 2 ]"),
+        ((0, 152, 444, 202), "[ Sengoku BASARA 2 Heroes ]"),
+        ((0, 202, 444, 254), "[ Sengoku BASARA 4 Sumeragi ]"),
+        ((448, 0, 928, 52), "[ Sengoku BASARA X ]"),
+        ((448, 52, 928, 102), "[ Sengoku BASARA BH & CH ]"),
+        ((448, 102, 928, 152), "[ Sengoku BASARA 3 ]"),
+        ((448, 152, 928, 202), "[ Sengoku BASARA 3 Utage ]"),
+        ((448, 202, 928, 254), "[ Lagu Artis ]"),
+    ]
+    for box, txt in labels:
+        patch_box(
+            out,
+            box,
+            txt,
+            font_path=FONT_SANS,
+            fill=(235, 240, 245, 255),
+            stroke_fill=(8, 10, 16, 255),
+            stroke_ratio=0.08,
+            vertical=False,
+            pad=3,
+        )
+    return out
+
+
+def build_mode_014(orig: Image.Image) -> Image.Image:
+    out = _clear_rects(orig, [
+        (766, 0, 1024, 628),
+        (0, 702, 940, 766),
+        (0, 954, 560, 1024),
+    ])
+    right_items = [
+        ((768, 4, 960, 62), "Hadiah", (245, 245, 248, 255)),
+        ((768, 66, 940, 124), "Hadiah", (245, 245, 248, 255)),
+        ((768, 128, 896, 186), "Peringkat", (245, 245, 248, 255)),
+        ((768, 188, 936, 232), "Bonus", (245, 245, 248, 255)),
+        ((768, 236, 940, 286), "Kesulitan", (245, 245, 248, 255)),
+        ((942, 236, 1020, 286), "Ten", (245, 245, 248, 255)),
+        ((768, 288, 864, 336), "Normal", (245, 245, 248, 255)),
+        ((868, 288, 996, 336), "Sulit", (245, 245, 248, 255)),
+        ((768, 338, 864, 386), "Ekstrem", (245, 245, 248, 255)),
+        ((868, 338, 996, 386), "Basara", (245, 245, 248, 255)),
+        ((768, 388, 960, 444), "Shogun", (255, 232, 130, 255)),
+        ((768, 446, 940, 504), "Daimyo", (245, 245, 248, 255)),
+        ((768, 506, 896, 566), "Samurai", (245, 245, 248, 255)),
+        ((900, 506, 1018, 566), "Ashigaru", (245, 245, 248, 255)),
+        ((768, 568, 896, 624), "Kapten", (245, 245, 248, 255)),
+        ((900, 568, 1018, 624), "Ronin", (245, 245, 248, 255)),
+        ((2, 704, 198, 762), "Daftar Hadiah", (255, 255, 255, 255)),
+        ((204, 704, 566, 762), "Bingo Buronan", (255, 255, 255, 255)),
+        ((570, 704, 738, 762), "Aksi Partner", (255, 255, 255, 255)),
+        ((744, 704, 830, 762), "Auto", (255, 255, 255, 255)),
+        ((834, 704, 932, 762), "Perintah", (255, 255, 255, 255)),
+        ((4, 956, 194, 1020), "Daftar Hadiah", (240, 240, 244, 255)),
+        ((198, 956, 558, 1020), "Bingo Buronan", (240, 240, 244, 255)),
+    ]
+    for box, txt, col in right_items:
+        patch_box(
+            out,
+            box,
+            txt,
+            font_path=FONT_SANS,
+            fill=col,
+            stroke_fill=(8, 10, 16, 255),
+            stroke_ratio=0.09,
+            vertical=False,
+            pad=3,
+        )
+    return out
+
+
+def build_mode_018(orig: Image.Image) -> Image.Image:
+    out = _clear_rects(orig, [(0, 442, 236, 512)])
+    patch_box(
+        out,
+        (4, 444, 224, 508),
+        "Pilih Panglima",
+        font_path=FONT_SERIF,
+        fill=(245, 245, 248, 255),
+        stroke_fill=(8, 10, 16, 255),
+        stroke_ratio=0.09,
+        vertical=False,
+        align="left",
+        pad=4,
+    )
+    return out
+
+
+def build_mode_027(orig: Image.Image) -> Image.Image:
+    out = _clear_rects(orig, [(958, 0, 1024, 356)])
+    patch_box(
+        out,
+        (960, 4, 1022, 348),
+        "Sintesis & Bongkar",
+        font_path=FONT_SERIF,
+        fill=(255, 255, 255, 255),
+        stroke_fill=(8, 10, 16, 255),
+        stroke_ratio=0.09,
+        vertical=True,
+        pad=4,
+    )
+    return out
+
+
+def build_setup_001(orig: Image.Image) -> Image.Image:
+    out = _clear_rects(orig, [(0, 0, 380, 188)])
+    for box, txt in [
+        ((2, 2, 240, 62), "Naik Lv 10"),
+        ((2, 64, 240, 124), "Naik Lv 1"),
+        ((2, 126, 206, 186), "Ke Lv Berikut"),
+        ((212, 126, 376, 186), "Inro Penguat"),
+    ]:
+        patch_box(
+            out,
+            box,
+            txt,
+            font_path=FONT_SANS,
+            fill=(245, 245, 248, 255),
+            stroke_fill=(8, 10, 16, 255),
+            stroke_ratio=0.09,
+            vertical=False,
+            pad=3,
+        )
+    return out
+
+
+def build_setup_002(orig: Image.Image) -> Image.Image:
+    # Preserve 1/2/3 seal icons at x>=204, y>=64; only clear exact kanji boxes
+    out = _clear_rects(orig, [(0, 0, 404, 62), (0, 62, 198, 128), (114, 130, 496, 192)])
+    items = [
+        ((4, 2, 188, 60), "Basara Art", (255, 255, 255, 255)),
+        ((192, 2, 396, 60), "Daftar Skill", (255, 255, 255, 255)),
+        ((4, 66, 188, 124), "Skill Khas", (255, 255, 255, 255)),
+    ]
+    for box, txt, col in items:
+        patch_box(
+            out,
+            box,
+            txt,
+            font_path=FONT_SANS,
+            fill=col,
+            stroke_fill=(8, 10, 16, 255),
+            stroke_ratio=0.09,
+            vertical=False,
+            pad=3,
+        )
+    patch_box(
+        out,
+        (118, 132, 494, 188),
+        "Ubah Basara Art Awal",
+        font_path=FONT_SANS,
+        fill=(245, 245, 248, 255),
+        stroke_fill=(8, 10, 16, 255),
+        stroke_ratio=0.09,
+        vertical=False,
+        pad=3,
+    )
+    out = _fill_plate_patch(out, (194, 226, 488, 274), (34, 240), "Ganti Saat Tempur",
+                            exact_sample=True, font_path=FONT_SANS, fill=(255, 226, 120, 255),
+                            stroke_fill=(12, 16, 24, 255), stroke_ratio=0.09, pad=3)
+    out = _fill_plate_patch(out, (194, 282, 396, 326), (0, 0), "Basara Art",
+                            solid_rgba=(18, 22, 30, 235), font_path=FONT_SANS, fill=(255, 255, 255, 255),
+                            stroke_fill=(8, 10, 16, 255), stroke_ratio=0.09, pad=3)
+    out = _fill_plate_patch(out, (98, 384, 248, 430), (0, 0), "Basara Art",
+                            solid_rgba=(18, 22, 30, 235), font_path=FONT_SANS, fill=(255, 255, 255, 255),
+                            stroke_fill=(8, 10, 16, 255), stroke_ratio=0.09, pad=3)
+    out = _fill_plate_patch(out, (326, 384, 486, 430), (0, 0), "Basara Art",
+                            solid_rgba=(18, 22, 30, 235), font_path=FONT_SANS, fill=(255, 255, 255, 255),
+                            stroke_fill=(8, 10, 16, 255), stroke_ratio=0.09, pad=3)
+    out = _fill_plate_patch(out, (70, 444, 446, 496), (34, 240), "*Saat pengaturan tombol default",
+                            exact_sample=True, font_path=FONT_SANS, fill=(245, 245, 248, 255),
+                            stroke_fill=(12, 16, 24, 255), stroke_ratio=0.09, pad=3)
+    return out
+
+
+def build_setup_007(orig: Image.Image) -> Image.Image:
+    out = _clear_rects(orig, [
+        (0, 0, 320, 294),
+        (160, 224, 306, 294),
+        (760, 64, 892, 174),
+        (728, 200, 892, 314),
+        (896, 0, 1024, 260),
+        (392, 432, 594, 496),
+    ])
+    items = [
+        ((2, 2, 158, 48), "Tipe Senjata"),
+        ((2, 50, 158, 96), "Level Asah"),
+        ((2, 98, 158, 144), "Kelangkaan"),
+        ((2, 146, 158, 192), "Panglima"),
+        ((2, 194, 158, 242), "Level"),
+        ((2, 244, 158, 292), "Pasukan"),
+        ((194, 2, 318, 48), "Jml Senjata"),
+        ((194, 50, 318, 96), "Jml Item"),
+        ((194, 98, 318, 144), "Panglima"),
+        ((194, 146, 318, 192), "Pertempuran"),
+        ((162, 228, 304, 288), "Jml Dimiliki"),
+        ((780, 68, 888, 110), "Diskon"),
+        ((776, 120, 888, 166), "Langka"),
+        ((744, 204, 868, 254), "Terbeli"),
+        ((812, 260, 892, 310), "Sisa"),
+        ((900, 4, 1018, 60), "Disk 10%"),
+        ((900, 68, 1018, 124), "Disk 20%"),
+        ((900, 132, 1018, 188), "Disk 50%"),
+        ((900, 196, 1018, 254), "Gratis"),
+        ((396, 434, 588, 490), "Pilih Banyak"),
+    ]
+    for box, txt in items:
+        patch_box(
+            out,
+            box,
+            txt,
+            font_path=FONT_SANS,
+            fill=(245, 245, 248, 255),
+            stroke_fill=(8, 10, 16, 255),
+            stroke_ratio=0.09,
+            vertical=False,
+            pad=2,
+        )
+    # Paint ribbon & pill button interiors preserving colored backgrounds
+    ribbons = [
+        ((362, 6, 488, 52), (370, 28), "Bahan", (255, 255, 255, 255), (10, 12, 18, 255)),
+        ((362, 70, 488, 116), (370, 92), "Terpasang", (255, 255, 255, 255), (10, 12, 18, 255)),
+        ((362, 134, 488, 180), (370, 156), "Dasar", (255, 255, 255, 255), (10, 12, 18, 255)),
+        ((524, 6, 634, 52), (534, 28), "Bongkar", (255, 255, 255, 255), (10, 12, 18, 255)),
+        ((524, 70, 634, 116), (534, 92), "Perkuat", (255, 255, 255, 255), (10, 12, 18, 255)),
+        ((524, 134, 634, 180), (534, 156), "Didapat", (255, 255, 255, 255), (10, 12, 18, 255)),
+        ((296, 322, 404, 364), (300, 340), "Semua", (20, 22, 26, 255), (245, 245, 245, 180)),
+        ((422, 322, 530, 364), (428, 340), "Senjata", (20, 22, 26, 255), (245, 245, 245, 180)),
+        ((548, 322, 656, 364), (554, 340), "Penguat", (20, 22, 26, 255), (245, 245, 245, 180)),
+        ((296, 382, 404, 424), (300, 400), "Kartu", (20, 22, 26, 255), (245, 245, 245, 180)),
+        ((422, 382, 530, 424), (428, 400), "BGM", (20, 22, 26, 255), (245, 245, 245, 180)),
+        ((548, 382, 656, 424), (554, 400), "Dialog", (20, 22, 26, 255), (245, 245, 245, 180)),
+    ]
+    for rbox, sxy, rtxt, fg, st in ribbons:
+        out = _fill_plate_patch(
+            out, rbox, sxy, rtxt,
+            font_path=FONT_SANS, fill=fg, stroke_fill=st, stroke_ratio=0.08, pad=2,
+        )
+    return out
+
+
+def build_setup_008(orig: Image.Image) -> Image.Image:
+    out = _clear_rects(orig, [
+        (0, 0, 2048, 384),
+        (0, 384, 1160, 488),
+        (0, 464, 508, 548),
+        (0, 766, 508, 894),
+    ])
+    gold_glow = (255, 200, 75, 200)
+    glow_items = [
+        ((2, 2, 496, 92), "Upgrade"),
+        ((2, 94, 496, 186), "Daftar Skill"),
+        ((2, 188, 496, 280), "Perkuat Senjata"),
+        ((2, 282, 496, 374), "Bongkar Senjata"),
+        ((2, 770, 496, 876), "Ganti Kostum"),
+        ((1024, 2, 1528, 92), "Senjata"),
+        ((1024, 94, 1528, 186), "Beli"),
+        ((1024, 188, 1528, 280), "Sintesis"),
+        ((1024, 282, 1528, 374), "Toko Basara"),
+    ]
+    for box, txt in glow_items:
+        patch_box(
+            out,
+            box,
+            txt,
+            font_path=FONT_SERIF,
+            fill=(255, 255, 255, 255),
+            stroke_fill=(12, 10, 8, 255),
+            stroke_ratio=0.08,
+            glow_color=gold_glow,
+            glow_radius=4.0,
+            vertical=False,
+            pad=4,
+        )
+
+    norm_exact = [
+        ((512, 2, 1016, 76), "Upgrade"),
+        ((512, 78, 1016, 154), "Daftar Skill"),
+        ((512, 156, 1016, 232), "Perkuat Senjata"),
+        ((512, 234, 1016, 308), "Bongkar Senjata"),
+        ((512, 310, 1016, 380), "Ganti Kostum"),
+        ((1536, 2, 2040, 84), "Senjata"),
+        ((1536, 86, 2040, 168), "Beli"),
+        ((1536, 170, 2040, 256), "Sintesis"),
+        ((1536, 260, 2040, 366), "Toko Basara"),
+        ((2, 392, 246, 460), "Persiapan"),
+        ((2, 466, 246, 542), "Toko Basara"),
+        ((254, 392, 498, 460), "Pilih Partner"),
+        ((254, 466, 498, 542), "Pilih 2P"),
+    ]
+    for box, txt in norm_exact:
+        patch_box(
+            out,
+            box,
+            txt,
+            font_path=FONT_SERIF,
+            fill=(255, 255, 255, 255),
+            stroke_fill=(8, 10, 16, 255),
+            stroke_ratio=0.09,
+            vertical=False,
+            pad=4,
+        )
+
+    tabs = [
+        ((516, 386, 640, 434), "Equip"),
+        ((644, 386, 768, 434), "Beli"),
+        ((772, 386, 896, 434), "Perkuat"),
+        ((900, 386, 1024, 434), "Sintesis"),
+        ((1028, 386, 1154, 434), "Bongkar"),
+        ((516, 436, 640, 484), "Equip"),
+        ((644, 436, 768, 484), "Beli"),
+        ((772, 436, 896, 484), "Perkuat"),
+        ((900, 436, 1024, 484), "Sintesis"),
+        ((1028, 436, 1154, 484), "Bongkar"),
+    ]
+    for box, txt in tabs:
+        patch_box(
+            out,
+            box,
+            txt,
+            font_path=FONT_SANS,
+            fill=(245, 245, 248, 255),
+            stroke_fill=(8, 10, 16, 255),
+            stroke_ratio=0.09,
+            vertical=False,
+            pad=2,
+        )
+    return out
+
+
+def build_setup_010(orig: Image.Image) -> Image.Image:
+    # Clear exact left & right stat label columns (y=512..896, x=0..496) without touching bars/stars at x>=500
+    out = _clear_rects(orig, [(0, 510, 498, 898)])
+    labels = [
+        ((6, 514, 240, 568), (256, 514, 494, 568), "Serangan"),
+        ((6, 588, 240, 644), (256, 588, 494, 644), "HP"),
+        ((6, 672, 240, 728), (256, 672, 494, 728), "Pertahanan"),
+        ((6, 756, 240, 812), (256, 756, 494, 812), "Semangat"),
+        ((6, 832, 240, 892), (256, 832, 494, 892), "Basara"),
+    ]
+    for b_left, b_right, txt in labels:
+        patch_box(
+            out,
+            b_left,
+            txt,
+            font_path=FONT_SANS,
+            fill=(235, 235, 240, 255),
+            stroke_fill=(8, 10, 16, 255),
+            stroke_ratio=0.09,
+            vertical=False,
+            pad=3,
+        )
+        patch_box(
+            out,
+            b_right,
+            txt,
+            font_path=FONT_SANS,
+            fill=(255, 224, 150, 255),
+            stroke_fill=(8, 10, 16, 255),
+            stroke_ratio=0.09,
+            vertical=False,
+            pad=3,
+        )
+    return out
+
+
+def build_setup_012(orig: Image.Image) -> Image.Image:
+    out = _clear_rects(orig, [
+        (0, 0, 254, 652),
+        (254, 0, 502, 244),
+        (0, 696, 512, 764),
+        (254, 552, 642, 616),
+    ])
+    items = [
+        ((4, 2, 252, 54), "Palu Hoki"),
+        ((4, 64, 252, 120), "Batu Asah"),
+        ((4, 128, 252, 184), "Baja"),
+        ((4, 192, 252, 248), "Koban"),
+        ((4, 256, 252, 312), "Dimiliki"),
+        ((4, 384, 252, 440), "Total"),
+        ((4, 448, 252, 504), "Biaya"),
+        ((4, 512, 252, 568), "Item Didapat"),
+        ((4, 574, 252, 644), "MULAI"),
+        ((256, 2, 496, 54), "Batu Asah"),
+        ((256, 86, 496, 144), "Baja"),
+        ((256, 172, 496, 232), "Palu Hoki"),
+        ((258, 560, 344, 610), "Kuat"),
+        ((350, 560, 438, 610), "Gabung"),
+        ((444, 560, 524, 610), "???"),
+        ((530, 560, 622, 610), "Ubah"),
+        ((2, 704, 126, 760), "Tukar"),
+        ((130, 704, 254, 760), "Berubah!"),
+        ((260, 704, 378, 760), "Senjata"),
+        ((382, 704, 442, 760), "Ryo"),
+        ((444, 704, 508, 760), "x"),
+    ]
+    for box, txt in items:
+        patch_box(
+            out,
+            box,
+            txt,
+            font_path=FONT_SANS,
+            fill=(245, 245, 248, 255),
+            stroke_fill=(8, 10, 16, 255),
+            stroke_ratio=0.09,
+            vertical=False,
+            pad=2,
+        )
+    # Ribbon badges on setup_012 preserve their ribbon background fill
+    for rbox, sxy, rtxt in [
+        ((334, 344, 432, 376), (324, 360), "Dasar"),
+        ((334, 422, 432, 454), (324, 438), "Bahan"),
+        ((334, 504, 432, 536), (324, 520), "Terpasang"),
+        ((554, 504, 666, 536), (546, 520), "Bongkar"),
+    ]:
+        out = _fill_plate_patch(
+            out, rbox, sxy, rtxt,
+            exact_sample=True,
+            font_path=FONT_SANS,
+            fill=(255, 255, 255, 255),
+            stroke_fill=(8, 10, 16, 255),
+            stroke_ratio=0.09,
+            pad=2,
+        )
+    return out
+
+
+def build_setup_015(orig: Image.Image) -> Image.Image:
+    out = _clear_rects(orig, [(380, 102, 512, 234), (308, 250, 512, 318)])
+    out = _fill_plate_patch(
+        out, (36, 130, 140, 176), (26, 152), "Dipakai",
+        font_path=FONT_SANS, fill=(255, 255, 255, 255), stroke_fill=(8, 10, 16, 255), stroke_ratio=0.09, pad=2,
+    )
+    for box, txt in [
+        ((384, 106, 506, 164), "Kostum"),
+        ((384, 172, 506, 230), "Kostum"),
+        ((310, 254, 510, 314), "[Jml Dimiliki]"),
+    ]:
+        patch_box(
+            out,
+            box,
+            txt,
+            font_path=FONT_SANS,
+            fill=(245, 245, 248, 255),
+            stroke_fill=(8, 10, 16, 255),
+            stroke_ratio=0.09,
+            vertical=False,
+            pad=2,
+        )
+    return out
+
+
+def build_settei_001(orig: Image.Image) -> Image.Image:
+    out = _clear_rects(orig, [(40, 0, 450, 322), (508, 0, 1024, 322)])
+    gold_glow = (255, 200, 75, 200)
+    norm = [
+        ((56, 2, 444, 56), "Pengaturan"),
+        ((56, 60, 444, 120), "Kontroler"),
+        ((56, 124, 444, 184), "Pintasan"),
+        ((56, 188, 444, 244), "Atur Tombol"),
+        ((514, 190, 758, 248), "Panduan"),
+        ((514, 256, 758, 316), "Pengaturan"),
+    ]
+    for box, txt in norm:
+        patch_box(
+            out,
+            box,
+            txt,
+            font_path=FONT_SERIF,
+            fill=(255, 255, 255, 255),
+            stroke_fill=(8, 10, 16, 255),
+            stroke_ratio=0.09,
+            vertical=False,
+            pad=3,
+        )
+    glows = [
+        ((56, 250, 444, 318), "Pengaturan"),
+        ((514, 2, 1018, 86), "Kontroler"),
+        ((514, 98, 1018, 184), "Pintasan"),
+    ]
+    for box, txt in glows:
+        patch_box(
+            out,
+            box,
+            txt,
+            font_path=FONT_SERIF,
+            fill=(255, 255, 255, 255),
+            stroke_fill=(12, 10, 8, 255),
+            stroke_ratio=0.08,
+            glow_color=gold_glow,
+            glow_radius=4.0,
+            vertical=False,
+            pad=4,
+        )
+    return out
+
+
+def build_settei_003(orig: Image.Image) -> Image.Image:
+    # Exact row spans across 10 rows (clear completely, preserving ON/OFF top right & L1+X+R button icons)
+    out = _clear_rects(orig, [
+        (0, 0, 780, 304),
+        (0, 304, 592, 512),
+        (586, 320, 1024, 444),
+        (780, 96, 1024, 350),
+    ])
+    # Exact y centers for rows 0..9 observed in settei_003_grid.png (y pitch ~49px)
+    rows = [
+        (0, 46), (48, 94), (96, 144), (146, 194), (196, 244),
+        (246, 296), (298, 348), (350, 396), (398, 444), (446, 502),
+    ]
+    left_labels = [
+        "Volume BGM", "Volume SFX", "Volume Suara", "Tampilkan Bar HP", "Lewati Panduan",
+        "Kamera Atas/Bawah", "Kamera Kiri/Kanan", "Kamera Tangkis", "Tombol Tangkis", "Auto Lock-On",
+    ]
+    for (y0, y1), txt in zip(rows, left_labels):
+        patch_box(
+            out,
+            (4, y0, 338, y1),
+            txt,
+            font_path=FONT_SANS,
+            fill=(245, 245, 248, 255),
+            stroke_fill=(8, 10, 16, 255),
+            stroke_ratio=0.09,
+            vertical=False,
+            align="left",
+            pad=2,
+        )
+    mid_exact = [
+        ((352, 0, 570, 46), "Serangan Biasa"),
+        ((352, 48, 570, 94), "Skill Khas 1"),
+        ((352, 96, 570, 144), "Basara Attack"),
+        ((352, 146, 570, 194), "Lompat"),
+        ((352, 196, 468, 244), "Tangkis"),
+        ((474, 196, 650, 244), "Skill Khas 2"),
+        ((352, 246, 504, 296), "Perintah Rekan"),
+        ((508, 246, 668, 296), "Ganti Rekan"),
+        ((674, 246, 770, 296), "Aksi"),
+        ((352, 298, 570, 348), "Basara Art"),
+        ((352, 350, 668, 396), "Basara Art Berikut"),
+        ((674, 350, 830, 396), "Perintah"),
+        ((834, 350, 1018, 396), "Ganti Rekan"),
+        ((352, 398, 668, 444), "Basara Art Sebelum"),
+        ((674, 398, 840, 444), "Sengoku Drive"),
+        ((844, 398, 1018, 444), "Aktifkan"),
+        ((352, 446, 474, 502), "Kosong"),
+        ((478, 446, 680, 502), "Kamera Skill"),
+    ]
+    right_exact = [
+        ((790, 114, 1018, 162), "Mulai Ke-2"),
+        ((790, 166, 1018, 214), "Normal"),
+        ((790, 218, 1018, 264), "Terbalik"),
+        ((790, 268, 1018, 314), "Prioritas Tangkis"),
+        ((790, 318, 1018, 364), "Prioritas Hindar"),
+    ]
+    for box, txt in mid_exact + right_exact:
+        patch_box(
+            out,
+            box,
+            txt,
+            font_path=FONT_SANS,
+            fill=(245, 245, 248, 255),
+            stroke_fill=(8, 10, 16, 255),
+            stroke_ratio=0.09,
+            vertical=False,
+            align="left" if box[0] < 780 else "center",
+            pad=2,
+        )
+    return out
+
+
+def build_settei_004(orig: Image.Image) -> Image.Image:
+    out = _clear_rects(orig, [(520, 232, 1024, 512)])
+    for box, txt, col in [
+        ((580, 240, 956, 304), "Selesai", (220, 224, 232, 255)),
+        ((580, 312, 956, 374), "Selesai", (255, 255, 255, 255)),
+        ((580, 382, 956, 444), "Ke Atur Tombol", (220, 224, 232, 255)),
+        ((580, 448, 956, 510), "Ke Atur Tombol", (255, 255, 255, 255)),
+    ]:
+        patch_box(
+            out,
+            box,
+            txt,
+            font_path=FONT_SERIF,
+            fill=col,
+            stroke_fill=(8, 10, 16, 255),
+            stroke_ratio=0.09,
+            vertical=False,
+            pad=3,
+        )
+    return out
+
+
+def build_stageselect_001(orig: Image.Image) -> Image.Image:
+    out = _clear_rects(orig, [(0, 0, 200, 512), (232, 0, 404, 64)])
+    for i in range(8):
+        y0 = i * 64 + 4
+        patch_box(
+            out,
+            (4, y0, 190, y0 + 56),
+            f"Babak {i+1}",
+            font_path=FONT_SERIF,
+            fill=(255, 245, 210, 255),
+            stroke_fill=(8, 10, 16, 255),
+            stroke_ratio=0.09,
+            vertical=False,
+            pad=3,
+        )
+    patch_box(
+        out,
+        (238, 4, 396, 60),
+        "Babak Akhir",
+        font_path=FONT_SERIF,
+        fill=(255, 245, 210, 255),
+        stroke_fill=(8, 10, 16, 255),
+        stroke_ratio=0.09,
+        vertical=False,
+        pad=3,
+    )
+    arr = np.array(out)
+    paper1 = np.median(arr[245:255, 266:272], axis=(0, 1)).astype(np.uint8)
+    arr[240:464, 260:307] = paper1
+    paper2 = np.median(arr[245:255, 376:382], axis=(0, 1)).astype(np.uint8)
+    arr[240:464, 370:417] = paper2
+    out = Image.fromarray(arr, "RGBA")
+
+    lbl1 = render_fitted_label(
+        "Rute Anime",
+        42,
+        220,
+        font_path=FONT_SERIF,
+        fill=(28, 24, 22, 255),
+        stroke_fill=(235, 232, 226, 180),
+        stroke_ratio=0.05,
+        vertical=True,
+        pad=4,
+    )
+    out.alpha_composite(lbl1, (262, 242))
+
+    lbl2 = render_fitted_label(
+        "Rute Drama",
+        42,
+        220,
+        font_path=FONT_SERIF,
+        fill=(28, 24, 22, 255),
+        stroke_fill=(235, 232, 226, 180),
+        stroke_ratio=0.05,
+        vertical=True,
+        pad=4,
+    )
+    out.alpha_composite(lbl2, (372, 242))
+    return out
+
+
+def build_coins_001(orig: Image.Image) -> Image.Image:
+    out = _clear_rects(orig, [(1236, 640, 1484, 718), (1486, 600, 2044, 740)])
+    patch_box(
+        out,
+        (1240, 644, 1480, 714),
+        "Tukar Hadiah",
+        font_path=FONT_SERIF,
+        fill=(245, 245, 248, 255),
+        stroke_fill=(8, 10, 16, 255),
+        stroke_ratio=0.09,
+        vertical=False,
+        pad=3,
+    )
+    patch_box(
+        out,
+        (1490, 604, 2036, 736),
+        "Hadiah Didapat!",
+        font_path=FONT_SERIF,
+        fill=(255, 238, 170, 255),
+        stroke_fill=(12, 10, 8, 255),
+        stroke_ratio=0.08,
+        vertical=False,
+        pad=6,
+    )
+    return out
