@@ -234,19 +234,60 @@ def build_nenpyo_name_pl(orig: Image.Image, cid: int) -> Image.Image:
 # ---- Step 3 Priority Core UI Atlas Builders ----
 
 def build_title_000(orig: Image.Image) -> Image.Image:
-    out = orig.copy()
-    patch_box(
-        out,
-        (4, 770, 764, 862),
-        "Tekan Tombol Touchpad",
-        font_path=FONT_SERIF,
-        fill=(255, 255, 255, 255),
-        stroke_fill=(8, 10, 16, 255),
-        stroke_ratio=0.11,
-        vertical=False,
-        align="center",
-        pad=4,
-    )
+    """Title Screen start prompt: 'Timotius - Tekan Start - Timotius' with 1:1 aspect ratio."""
+    from PIL import ImageDraw, ImageFont
+
+    out = _clear_rects(orig, [(4, 770, 764, 862)])
+    x0, y0, x1, y1 = 16, 776, 752, 856
+    bw, bh = x1 - x0, y1 - y0
+    pad_x = 12
+    max_w = bw - pad_x * 2
+
+    left_txt = "Timotius - "
+    mid_txt = "Tekan Start"
+    right_txt = " - Timotius"
+
+    tmp = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    td = ImageDraw.Draw(tmp)
+    best_sz = 18
+    for sz in range(44, 15, -1):
+        f_mid = ImageFont.truetype(str(FONT_SERIF), sz)
+        f_side = ImageFont.truetype(str(FONT_SERIF), max(12, int(round(sz * 0.85))))
+        w_tot = (
+            td.textlength(left_txt, font=f_side)
+            + td.textlength(mid_txt, font=f_mid)
+            + td.textlength(right_txt, font=f_side)
+        )
+        bb_mid = td.textbbox((0, 0), mid_txt, font=f_mid, stroke_width=2)
+        if w_tot + 8 <= max_w and (bb_mid[3] - bb_mid[1]) + 8 <= bh:
+            best_sz = sz
+            break
+
+    f_mid = ImageFont.truetype(str(FONT_SERIF), best_sz)
+    f_side = ImageFont.truetype(str(FONT_SERIF), max(12, int(round(best_sz * 0.85))))
+    w_l = td.textlength(left_txt, font=f_side)
+    w_m = td.textlength(mid_txt, font=f_mid)
+    w_r = td.textlength(right_txt, font=f_side)
+    w_tot = w_l + w_m + w_r
+
+    canvas = Image.new("RGBA", (bw, bh), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(canvas)
+    bb_m = draw.textbbox((0, 0), mid_txt, font=f_mid, stroke_width=2)
+    bb_s = draw.textbbox((0, 0), left_txt, font=f_side, stroke_width=2)
+    mid_h = bb_m[3] - bb_m[1]
+    side_h = bb_s[3] - bb_s[1]
+
+    cx = (bw - w_tot) / 2.0
+    ym = (bh - mid_h) / 2.0 - bb_m[1]
+    ys = (bh - side_h) / 2.0 - bb_s[1]
+
+    gold_soft = (234, 217, 168, 255)
+    dark_stroke = (10, 12, 18, 255)
+    draw.text((cx, ys), left_txt, font=f_side, fill=gold_soft, stroke_width=2, stroke_fill=dark_stroke)
+    draw.text((cx + w_l, ym), mid_txt, font=f_mid, fill=(255, 255, 255, 255), stroke_width=2, stroke_fill=dark_stroke)
+    draw.text((cx + w_l + w_m, ys), right_txt, font=f_side, fill=gold_soft, stroke_width=2, stroke_fill=dark_stroke)
+
+    out.alpha_composite(canvas, (x0, y0))
     return out
 
 
@@ -593,8 +634,8 @@ def build_mode_009(orig: Image.Image) -> Image.Image:
         ((512, 608, 704, 658), "Atur Kartu"),
         ((708, 616, 824, 668), "Lepas"),
         ((512, 660, 704, 712), "Atur BGM"),
-        ((440, 716, 610, 762), "Tukar Hadiah"),
-        ((626, 716, 826, 762), "Kartu & BGM"),
+        ((444, 720, 608, 762), "Tukar Hadiah"),
+        ((628, 718, 822, 762), "Kartu & BGM"),
         ((2, 772, 174, 824), "P1 Aktif"),
         ((178, 772, 348, 824), "P2 Keluar"),
         ((2, 826, 174, 878), "P2 Aktif"),
@@ -694,7 +735,7 @@ def build_mode_014(orig: Image.Image) -> Image.Image:
         ((906, 572, 1014, 620), "Ronin", (245, 245, 248, 255)),
         ((2, 704, 198, 762), "Daftar Hadiah", (255, 255, 255, 255)),
         ((204, 704, 566, 762), "Bingo Buronan", (255, 255, 255, 255)),
-        ((570, 704, 738, 762), "Aksi Partner", (255, 255, 255, 255)),
+        ((576, 708, 732, 758), "Aksi Partner", (255, 255, 255, 255)),
         ((744, 704, 830, 762), "Auto", (255, 255, 255, 255)),
         ((834, 704, 932, 762), "Perintah", (255, 255, 255, 255)),
         ((4, 956, 194, 1020), "Daftar Hadiah", (240, 240, 244, 255)),
@@ -708,9 +749,9 @@ def build_mode_014(orig: Image.Image) -> Image.Image:
             font_path=FONT_SANS,
             fill=col,
             stroke_fill=(8, 10, 16, 255),
-            stroke_ratio=0.14 if txt in ("Hadiah", "Kesulitan") else 0.10,
+            stroke_ratio=0.15 if txt in ("Hadiah", "Kesulitan") else 0.11,
             vertical=False,
-            pad=4,
+            pad=5,
         )
     return out
 
@@ -904,7 +945,7 @@ def build_setup_008(orig: Image.Image) -> Image.Image:
         ((2, 94, 496, 186), "Daftar Skill"),
         ((2, 188, 496, 280), "Perkuat Senjata"),
         ((2, 282, 496, 374), "Bongkar Senjata"),
-        ((2, 770, 496, 876), "Ganti Kostum"),
+        ((2, 784, 496, 870), "Ganti Kostum"),
         ((1024, 2, 1528, 92), "Senjata"),
         ((1024, 94, 1528, 186), "Beli"),
         ((1024, 188, 1528, 280), "Sintesis"),
@@ -971,14 +1012,14 @@ def build_setup_008(orig: Image.Image) -> Image.Image:
     for (x0, y0, x1, y1), txt in tabs:
         patch_box(
             out,
-            (x0 + 4, y0 + 4, x1 - 4, y1 - 4),
+            (x0 + 12, y0 + 5, x1 - 6, y1 - 5),
             txt,
             font_path=FONT_SANS,
             fill=(245, 245, 248, 255),
             stroke_fill=(8, 10, 16, 255),
             stroke_ratio=0.09,
             vertical=False,
-            pad=2,
+            pad=4,
         )
     return out
 
@@ -1031,14 +1072,14 @@ def build_setup_012(orig: Image.Image) -> Image.Image:
         ((4, 64, 252, 120), "Batu Asah"),
         ((4, 128, 252, 184), "Baja"),
         ((4, 192, 252, 248), "Koban"),
-        ((4, 256, 252, 312), "Dimiliki"),
+        ((4, 256, 130, 312), "Stok:"),
         ((4, 384, 252, 440), "Total"),
         ((4, 448, 252, 504), "Biaya"),
         ((4, 512, 252, 568), "Item Didapat"),
         ((4, 574, 252, 644), "MULAI"),
-        ((260, 8, 380, 52), "Asah"),
-        ((260, 92, 380, 140), "Baja"),
-        ((260, 178, 380, 228), "Palu"),
+        ((260, 8, 350, 52), "Asah"),
+        ((260, 92, 350, 140), "Baja"),
+        ((260, 178, 350, 228), "Palu"),
         ((258, 560, 344, 610), "Kuat"),
         ((350, 560, 438, 610), "Gabung"),
         ((444, 560, 524, 610), "???"),
@@ -1059,7 +1100,7 @@ def build_setup_012(orig: Image.Image) -> Image.Image:
             stroke_fill=(8, 10, 16, 255),
             stroke_ratio=0.09,
             vertical=False,
-            align="left" if box[0] >= 256 and txt in ("Asah", "Baja", "Palu") else "center",
+            align="left" if (box[0] >= 256 and txt in ("Asah", "Baja", "Palu")) or txt == "Stok:" else "center",
             pad=4,
         )
     # Ribbon badges on setup_012 preserve their ribbon background fill
@@ -1290,7 +1331,7 @@ def build_stageselect_001(orig: Image.Image) -> Image.Image:
         vertical=True,
         pad=6,
     )
-    out.alpha_composite(lbl1, (262, 252))
+    out.alpha_composite(lbl1, (262, 256))
 
     lbl2 = render_fitted_label(
         "Rute Drama",
@@ -1303,7 +1344,7 @@ def build_stageselect_001(orig: Image.Image) -> Image.Image:
         vertical=True,
         pad=6,
     )
-    out.alpha_composite(lbl2, (372, 252))
+    out.alpha_composite(lbl2, (372, 256))
     return out
 
 
