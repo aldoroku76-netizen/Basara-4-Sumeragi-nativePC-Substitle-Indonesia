@@ -19,6 +19,8 @@ FONT_SANS = Path("C:/Windows/Fonts/segoeuib.ttf")
 sys.path.insert(0, str(ROOT / "scripts"))
 from basara_lang_tool import ArcV7, TEX_TYPE_HASH  # noqa: E402
 
+SAFE_PAD_MIN = 4
+MIN_STROKE_PX = 2
 CHROMA_CENTER = 15.0 * 255.0 / 31.0  # 123.38709677 (5-bit chroma midpoint 15/31)
 
 # Playable character IDs 000..041 (ID 026 unused in game assets)
@@ -281,23 +283,30 @@ def render_fitted_label(
     pad: int = 3,
     accent_first: tuple[int, int, int, int] | None = None,
 ) -> Image.Image:
-    """Render high-contrast text fitted strictly inside (box_w, box_h) on transparent RGBA."""
+    """Render high-contrast text fitted strictly inside (box_w, box_h) on transparent RGBA.
+
+    v1.1.2 global rules: safe inner padding >= SAFE_PAD_MIN px on every side (auto shrink-to-fit),
+    and light glyphs always get a dark stroke >= MIN_STROKE_PX so they read on bright buttons.
+    """
     out_w, out_h = max(4, box_w), max(4, box_h)
+    pad = max(pad, min(SAFE_PAD_MIN, max(1, min(out_w, out_h) // 8)))
+    is_light = (fill[0] + fill[1] + fill[2]) / 3 >= 150
+    min_sw = MIN_STROKE_PX if is_light else 1
     target_w = max(8, (out_h if vertical else out_w) - pad * 2)
     target_h = max(8, (out_w if vertical else out_h) - pad * 2)
 
     lines = text.split("\n")
-    lo, hi, best = 8, min(max_font_px, max(12, target_h)), 10
+    lo, hi, best = 6, min(max_font_px, max(12, target_h)), 6
     tmp = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
     tdraw = ImageDraw.Draw(tmp)
     best_font = ImageFont.truetype(str(font_path), best)
-    best_sw = max(1, int(round(best * stroke_ratio)))
+    best_sw = max(min_sw, int(round(best * stroke_ratio)))
 
     while lo <= hi:
         mid = (lo + hi) // 2
         font = ImageFont.truetype(str(font_path), mid)
-        sw = max(1, int(round(mid * stroke_ratio)))
-        extra = int(glow_radius) if glow_color else 0
+        sw = max(min_sw, int(round(mid * stroke_ratio)))
+        extra = int(glow_radius) + 3 if glow_color else 0
         line_widths = []
         total_h = 0
         for idx_l, ln in enumerate(lines):
@@ -370,7 +379,13 @@ def render_fitted_label(
         canvas = canvas.transpose(Image.Transpose.ROTATE_270)
     if canvas.size != (out_w, out_h):
         canvas = canvas.resize((out_w, out_h), Image.Resampling.LANCZOS)
-    return canvas
+    # Hard guard: nothing may bleed into the outer 1px ring (prevents BC3 sampling into neighbour sprites)
+    arr = np.array(canvas)
+    arr[:1, :, 3] = 0
+    arr[-1:, :, 3] = 0
+    arr[:, :1, 3] = 0
+    arr[:, -1:, 3] = 0
+    return Image.fromarray(arr, "RGBA")
 
 
 def patch_box(canvas: Image.Image, box: tuple[int, int, int, int], text: str, **kwargs) -> None:
@@ -399,6 +414,13 @@ def safe_write_arc(rel_rom_path: str, arc: ArcV7) -> Path:
     """Unlink any NTFS hardlink first so game/ is never touched, then write mod ARC."""
     dst = ROOT / "mods" / "lang_id" / "nativePS4" / "rom" / rel_rom_path
     dst.parent.mkdir(parents=True, exist_ok=True)
+    # A parent directory may be a sync-vfs junction pointing into game/: never write through it.
+    game_root = (ROOT / "game").resolve()
+    if dst.parent.resolve().is_relative_to(game_root):
+        raise RuntimeError(
+            f"Refusing to write {rel_rom_path}: mod path resolves into game/ via a junction. "
+            "Materialise that directory in mods/ first (see sync-vfs-tree)."
+        )
     if dst.exists() or dst.is_symlink():
         dst.unlink()
     dst.write_bytes(arc.to_bytes())
@@ -472,6 +494,9 @@ def cmd_build_all(args) -> int:
 
     game_rom = ROOT / "game" / "CUSA01159" / "nativePS4" / "rom"
     arc_rels = ["game_common.arc"] + sorted(f"ui/{p.name}" for p in (game_rom / "ui").glob("*.arc"))
+    # Per-character result nameplate archives (1P sr_name_pl on Win/Total Result)
+    arc_rels += sorted(p.relative_to(game_rom).as_posix() for p in (game_rom / "ui" / "pl").glob("pl*/pl*_rt.arc"))
+    arc_rels += sorted(p.relative_to(game_rom).as_posix() for p in (game_rom / "pl").glob("pl[0-9][0-9][0-9]/pl[0-9][0-9][0-9].arc"))
 
     static_builders = {
         "title_000_ID_HQ_ps4": pat.build_title_000,
@@ -510,6 +535,7 @@ def cmd_build_all(args) -> int:
         ("gallery_name_pl", re.compile(r"^ui\\tex\\jpn\\gallery_name_pl\\gallery_name_pl_(\d{3})_ID_HQ_ps4$", re.I), pat.build_gallery_name_pl),
         ("coin_name", re.compile(r"^ui\\tex\\jpn\\coin_name\\coins_name_(\d{3})_ID_HQ_ps4$", re.I), pat.build_coins_name),
         ("id_name", re.compile(r"^ui\\tex\\jpn\\id_name\\id_name_(\d{3})_ID_HQ_ps4$", re.I), pat.build_id_name),
+        ("sr_name_pl", re.compile(r"^ui\\tex\\jpn\\sr_name_pl\\sr_name_pl_(\d{3})_ID_HQ_ps4$", re.I), pat.build_sr_name_pl),
         ("nenpyo_name_pl", re.compile(r"^ui\\tex\\jpn\\nenpyo_name_pl\\nenpyo_name_pl_(\d{3})_ID_HQ_ps4$", re.I), pat.build_nenpyo_name_pl),
     ]
 
@@ -568,7 +594,7 @@ def cmd_build_all(args) -> int:
                 grouped.setdefault(gkey, []).append((ename, ed_im))
 
         for gkey, items in grouped.items():
-            cols = 8 if gkey in ("charasele_01", "nenpyo_name_pl") else 4
+            cols = 8 if gkey in ("charasele_01", "nenpyo_name_pl", "sr_name_pl") else 4
             cell_w = 180 if cols == 8 else 280
             cell_h = 260 if cols == 8 else 86
             rows = (len(items) + cols - 1) // cols

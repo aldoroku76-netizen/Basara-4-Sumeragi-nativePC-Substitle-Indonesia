@@ -85,7 +85,7 @@ WINDOW_ICON = USER / "window_icon.bmp"
 
 CORE = BIN / "basara4-core.exe"
 
-VERSION = "1.1.1"
+VERSION = "1.1.2"
 
 BRAND = "Basara 4 PC"
 

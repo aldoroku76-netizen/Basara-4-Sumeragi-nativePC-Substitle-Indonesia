@@ -1,9 +1,17 @@
-Basara 4 PC - oleh Timotius (v1.1.1)
+Basara 4 PC - oleh Timotius (v1.1.2)
 ====================================
 Copyright (c) 2026 Timotius
 Sengoku Basara 4 Sumeragi (PS4, CUSA01159) berjalan secara native di Windows x64.
 Perangkat lunak bebas, GNU GPL v2 atau versi lebih baru. Kredit: NOTICE.md. Tidak termasuk file game.
 GitHub: https://github.com/aldoroku76-netizen/Basara-4-Sumeragi-ver.Masamune-nativePC-
+
+Pembaruan di v1.1.2
+  - Polish UI Tekstur PS4 (.tex v157) & Nameplate 1P Layar Hasil (310 Tekstur / 92 Arsip):
+    * Safe inner padding (>=4 px), auto shrink-to-fit, pembersihan alpha penuh, dan outline gelap
+      >=2 px untuk kontras tajam di atas tombol terang.
+    * Perbaikan terpotong/sisa Kanji pada Stage Select (Babak 1-8, Rute Anime/Drama, Shogun-Ronin,
+      L1/R1), Daftar Skill (Skill Khas+, *Saat tombol default), Toko Basara (Equip/Beli/Perkuat/
+      Sintesis/Bongkar), counter material (Asah/Baja/Palu), serta 40 nameplate 1P Layar Hasil.
 
 Pembaruan di v1.1.1
   - Patch Tekstur UI PS4 (.tex v157) & 41 Nama Panglima Latin (270 Tekstur / 12 Arsip UI):

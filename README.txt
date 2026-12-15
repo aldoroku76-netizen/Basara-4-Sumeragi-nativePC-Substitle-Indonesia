@@ -1,8 +1,16 @@
-Basara 4 PC - by Timotius (v1.1.1)
+Basara 4 PC - by Timotius (v1.1.2)
 ==================================
 Sengoku Basara 4 Sumeragi (PS4, CUSA01159) running natively on Windows x64.
 Free software, GNU GPL v2 or later. Credits: NOTICE.md. No game files are included.
 GitHub: https://github.com/aldoroku76-netizen/Basara-4-Sumeragi-ver.Masamune-nativePC-
+
+What's new in v1.1.2
+  - PS4 .tex v157 UI Polish & Battle Result 1P Nameplate (310 Unique TEX / 92 ARCs):
+    * Global safe inner padding (>=4 px), auto shrink-to-fit, full alpha clear, and >=2 px dark
+      stroke on light text for crisp contrast over bright buttons.
+    * Fixed clipping/residue on Stage Select (Babak 1-8, Rute Anime/Drama, Shogun-Ronin, L1/R1),
+      Skill List (Skill Khas+, *Saat tombol default), Basara Shop tabs (Equip/Beli/Perkuat/
+      Sintesis/Bongkar), material counters (Asah/Baja/Palu), and 40 Battle Result 1P nameplates.
 
 What's new in v1.1.1
   - PS4 .tex v157 UI & 41-Character Latin Nameplate Localization (270 Unique TEX / 12 UI ARCs):

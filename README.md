@@ -1,6 +1,6 @@
 # 戦国BASARA4 皇 — Sengoku Basara 4 Sumeragi (Native PC Port & Launcher)
 
-![Release](https://img.shields.io/badge/Release-v1.1.1-d62828?style=for-the-badge)
+![Release](https://img.shields.io/badge/Release-v1.1.2-d62828?style=for-the-badge)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=for-the-badge&logo=windows)
 ![Graphics](https://img.shields.io/badge/Graphics-Vulkan%201.3%20%7C%20FSR%201.0-1269D8?style=for-the-badge&logo=vulkan)
 ![Runtime](https://img.shields.io/badge/Runtime-Python%203.12%20%2B%20Ponytail%20x86__64-D6A63A?style=for-the-badge&logo=python)
@@ -13,7 +13,19 @@
 
 ---
 
-## 🆕 What's New in `v1.1.1`
+## 🆕 What's New in `v1.1.2`
+
+### PS4 `.tex` v157 UI Polish & Battle Result 1P Nameplate (`sr_name_pl`)
+- **Global `.tex` Rendering Guardrails (`scripts/basara_tex_tool.py`):** Enforced ≥ 4 px safe inner padding, auto shrink-to-fit, full alpha-clear before redraw, and ≥ 2 px dark stroke on light glyphs for high contrast over bright buttons.
+- **UI Atlas Fixes (`scripts/basara_tex_patches.py`):**
+  - *Stage Select & Ranks:* Fixed clipping on `Babak 1–8`, `Rute Anime/Drama`, `Shogun`–`Ronin`, `Kesulitan`, `Hadiah`, `Tukar Hadiah`, and `Kartu & BGM`.
+  - *Setup, Partner & Skill List:* Shortened `Daftar Skill` -> `Skill` next to `改`, `固有技・改` -> `Skill Khas+`, `*Saat tombol default`, cleared stray `I` sliver, and shifted `cp_name_pl` 2 px left.
+  - *Basara Shop & `L1`–`R1` Tabs:* Fixed top/bottom tab duplication and `E` clipping on `Equip`, translated `Perkuat`/`Sintesis`/`Bongkar`, shortened `R2` -> `Ganti` and materials -> `Asah`/`Baja`/`Palu`.
+- **Battle Result 1P Nameplate (`sr_name_pl`):** Replaced all 40 vertical 1P calligraphy nameplates in `ui/pl/pl*/pl*_rt.arc` & `pl/pl*/pl*.arc` with Latin typography.
+
+---
+
+## 🆕 Previous: `v1.1.1`
 
 ### PS4 `.tex` v157 UI & Character Nameplate Localization + Stage Index Fix
 - **Native PS4 `.tex` v157 (`0x2A` YCbCr-BC3 + GCN 1D Morton Swizzle) Pipeline (`scripts/basara_tex_tool.py` & `scripts/basara_tex_patches.py`):**
@@ -124,7 +136,7 @@
 
 ## 🚀 How to Install & Use
 
-1. **Download Release `v1.1.1`:**
+1. **Download Release `v1.1.2`:**
    - Download the latest release from [Releases](https://github.com/aldoroku76-netizen/Basara-4-Sumeragi-ver.Masamune-nativePC-/releases) and extract it to your PC.
 2. **Place Your Game Files in `/game`:**
    - Copy your extracted *Sengoku Basara 4 Sumeragi* (`CUSA01159`) directory (containing `eboot.bin` and `sce_sys/param.sfo`) into `game/CUSA01159/`:
