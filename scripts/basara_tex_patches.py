@@ -611,13 +611,14 @@ def build_mode_006(orig: Image.Image) -> Image.Image:
 def build_mode_009(orig: Image.Image) -> Image.Image:
     # Clear transparent text regions while preserving panels, arrows (left of x=60, y=880..932),
     # silver arrow badge frames (x=832..1020, y=618..754), and 1/2/3 seals at bottom
+    # Clear strictly around text rows y=800..892 so the '1P 2P' speaker badge at y=752..796 stays 100% intact.
     out = _clear_rects(orig, [
         (864, 0, 960, 144),
         (746, 224, 1024, 594),
         (508, 608, 830, 776),
         (430, 708, 840, 776),
-        (0, 770, 356, 882),
-        (56, 882, 236, 940),
+        (0, 800, 356, 892),
+        (56, 892, 236, 944),
         (792, 772, 1024, 1016),
         (706, 832, 792, 1016),
     ])
@@ -639,11 +640,11 @@ def build_mode_009(orig: Image.Image) -> Image.Image:
         ((512, 660, 704, 712), "Atur BGM"),
         ((444, 720, 608, 762), "Tukar Hadiah"),
         ((628, 718, 822, 762), "Kartu & BGM"),
-        ((2, 772, 174, 824), "P1 Aktif"),
-        ((178, 772, 348, 824), "P2 Keluar"),
-        ((2, 826, 174, 878), "P2 Aktif"),
-        ((178, 826, 348, 878), "P2 Gabung"),
-        ((60, 882, 232, 934), "Ganti Panglima"),
+        ((2, 802, 174, 844), "P1 Aktif"),
+        ((178, 802, 348, 844), "P2 Keluar"),
+        ((2, 848, 174, 890), "P2 Aktif"),
+        ((178, 848, 348, 890), "P2 Gabung"),
+        ((60, 894, 232, 938), "Ganti Panglima"),
         ((796, 772, 1004, 830), "Atur Kartu"),
         ((712, 840, 796, 908), "BGM"),
         ((800, 840, 1004, 908), "Atur BGM"),
@@ -1374,5 +1375,195 @@ def build_coins_001(orig: Image.Image) -> Image.Image:
         stroke_ratio=0.08,
         vertical=False,
         pad=6,
+    )
+    return out
+
+
+def build_kassen_000(orig: Image.Image) -> Image.Image:
+    """5 left map menu items + 2P Select on Battle Map (battle_prepare.arc)."""
+    out = _clear_rects(orig, [(0, 0, 1024, 456)])
+    gold_glow = (255, 200, 75, 210)
+    glow_items = [
+        ((4, 2, 506, 88), "Ke Persiapan"),
+        ((520, 2, 838, 88), "Partner"),
+        ((850, 2, 1020, 88), "Maju"),
+        ((10, 94, 326, 180), "Toko Basara"),
+        ((342, 94, 664, 180), "Persiapan"),
+        ((678, 94, 1002, 180), "Pengaturan"),
+        ((26, 188, 300, 256), "Pilih 2P"),
+    ]
+    for box, txt in glow_items:
+        patch_box(
+            out, box, txt,
+            font_path=FONT_SERIF, fill=(255, 255, 255, 255),
+            stroke_fill=(12, 10, 8, 255), stroke_ratio=0.09,
+            glow_color=gold_glow, glow_radius=4.0, vertical=False, pad=5,
+        )
+    norm_items = [
+        ((26, 258, 300, 316), "Pilih 2P"),
+        ((4, 322, 364, 382), "Ke Persiapan"),
+        ((36, 384, 300, 444), "Toko Basara"),
+        ((394, 188, 612, 246), "Partner"),
+        ((394, 256, 612, 322), "Persiapan"),
+        ((730, 188, 948, 246), "Pengaturan"),
+        ((730, 256, 948, 322), "Maju"),
+    ]
+    for box, txt in norm_items:
+        patch_box(
+            out, box, txt,
+            font_path=FONT_SERIF, fill=(255, 255, 255, 255),
+            stroke_fill=(8, 10, 16, 255), stroke_ratio=0.10,
+            vertical=False, pad=4,
+        )
+    return out
+
+
+def build_kassen_001(orig: Image.Image) -> Image.Image:
+    """Sortie ('Serang!') + Rare Find + Victory Conditions + Free Battle labels."""
+    out = _clear_rects(orig, [(520, 0, 772, 272), (10, 276, 446, 338), (208, 360, 414, 440)])
+    gold_glow = (255, 200, 75, 200)
+    patch_box(
+        out, (530, 8, 766, 134), "Serang!",
+        font_path=FONT_SERIF, fill=(255, 245, 210, 255),
+        stroke_fill=(12, 10, 8, 255), stroke_ratio=0.09,
+        glow_color=gold_glow, glow_radius=4.0, vertical=False, pad=6,
+    )
+    patch_box(
+        out, (530, 138, 766, 266), "Serang!",
+        font_path=FONT_SERIF, fill=(255, 255, 255, 255),
+        stroke_fill=(8, 10, 16, 255), stroke_ratio=0.10, vertical=False, pad=6,
+    )
+    for box, txt, col in [
+        ((14, 282, 146, 334), "Diskon", (255, 232, 130, 255)),
+        ((248, 282, 438, 334), "Syarat Menang", (255, 255, 255, 255)),
+        ((216, 368, 412, 434), "Bebas", (255, 255, 255, 255)),
+    ]:
+        patch_box(
+            out, box, txt,
+            font_path=FONT_SANS, fill=col,
+            stroke_fill=(8, 10, 16, 255), stroke_ratio=0.10, vertical=False, pad=4,
+        )
+    return out
+
+
+def build_result_000(orig: Image.Image) -> Image.Image:
+    """Post-battle Result Screen headers, tabs, stats, and footer buttons."""
+    out = _clear_rects(orig, [
+        (0, 0, 1004, 58),
+        (0, 58, 470, 308),
+        (472, 58, 1004, 444),
+        (0, 754, 1020, 892),
+        (0, 894, 362, 990),
+        (610, 896, 930, 966),
+    ])
+    gold_glow = (255, 200, 75, 200)
+    tabs = [
+        ((4, 2, 236, 56), (260, 2, 468, 56), "Ringkasan"),
+        ((4, 62, 236, 116), (260, 62, 468, 116), "Hadiah"),
+        ((4, 122, 236, 178), (260, 122, 468, 178), "Rincian Skor"),
+        ((4, 184, 236, 240), (260, 184, 468, 240), "Taktik"),
+        ((4, 248, 236, 304), (260, 248, 468, 304), "Imbalan"),
+    ]
+    for nb, gb, txt in tabs:
+        patch_box(out, nb, txt, font_path=FONT_SERIF, fill=(255, 255, 255, 255),
+                  stroke_fill=(8, 10, 16, 255), stroke_ratio=0.10, vertical=False, pad=4)
+        patch_box(out, gb, txt, font_path=FONT_SERIF, fill=(255, 255, 255, 255),
+                  stroke_fill=(12, 10, 8, 255), stroke_ratio=0.09, glow_color=gold_glow,
+                  glow_radius=3.5, vertical=False, pad=4)
+
+    table_labels = [
+        ((478, 4, 676, 50), "Level"),
+        ((682, 4, 846, 50), "Inro"),
+        ((852, 4, 988, 50), "EXP"),
+        ((478, 64, 644, 110), "Skor Dasar"),
+        ((650, 64, 816, 110), "Skor Khusus"),
+        ((822, 64, 992, 110), "Peringkat"),
+        ((478, 120, 764, 166), "Item Senjata"),
+        ((772, 120, 866, 166), "Koban"),
+        ((872, 120, 962, 166), "Kartu"),
+        ((478, 178, 622, 224), "KO"),
+        ((628, 178, 772, 224), "Kombo Maks"),
+        ((780, 178, 862, 224), "Asah"),
+        ((868, 178, 974, 224), "Baja"),
+        ((478, 234, 620, 274), "Daftar Skor"),
+        ((628, 234, 822, 274), "Bonus Kartu"),
+        ((478, 282, 556, 322), "Didapat"),
+        ((562, 282, 644, 322), "Total"),
+        ((650, 282, 900, 322), "Palu"),
+        ((478, 330, 586, 372), "Peringkat"),
+        ((592, 330, 766, 372), "Hadiah Didapat"),
+        ((478, 382, 564, 436), "Total"),
+        ((572, 382, 726, 436), "Taktik"),
+    ]
+    for box, txt in table_labels:
+        patch_box(out, box, txt, font_path=FONT_SANS, fill=(240, 242, 248, 255),
+                  stroke_fill=(8, 10, 16, 255), stroke_ratio=0.10, vertical=False, pad=3)
+
+    for rbox, sxy, rtxt in [
+        ((152, 408, 232, 454), (150, 430), "Selesai"),
+        ((264, 408, 344, 454), (262, 430), "Batal"),
+    ]:
+        out = _fill_plate_patch(
+            out, rbox, sxy, rtxt, exact_sample=True, font_path=FONT_SANS,
+            fill=(255, 255, 255, 255), stroke_fill=(8, 10, 16, 255), stroke_ratio=0.10, pad=3,
+        )
+
+    footer_pairs = [
+        ((4, 758, 188, 814), (4, 830, 188, 886), "Ulangi"),
+        ((212, 758, 668, 814), (212, 830, 668, 886), "Ke Pilih Stage"),
+        ((694, 758, 1016, 814), (694, 830, 1016, 886), "Ke Judul"),
+    ]
+    for gb, nb, txt in footer_pairs:
+        patch_box(out, gb, txt, font_path=FONT_SERIF, fill=(255, 255, 255, 255),
+                  stroke_fill=(12, 10, 8, 255), stroke_ratio=0.09, glow_color=gold_glow,
+                  glow_radius=3.5, vertical=False, pad=4)
+        patch_box(out, nb, txt, font_path=FONT_SERIF, fill=(245, 245, 248, 255),
+                  stroke_fill=(8, 10, 16, 255), stroke_ratio=0.10, vertical=False, pad=4)
+
+    for box, txt in [
+        ((4, 898, 240, 938), "Koin Tenka"),
+        ((246, 898, 310, 938), "x"),
+        ((4, 942, 354, 986), "Stok Palu"),
+        ((618, 904, 916, 958), "Ke Laga Berikutnya..."),
+    ]:
+        patch_box(out, box, txt, font_path=FONT_SANS, fill=(245, 245, 248, 255),
+                  stroke_fill=(8, 10, 16, 255), stroke_ratio=0.10, vertical=False, pad=3)
+    return out
+
+
+def build_result_002(orig: Image.Image) -> Image.Image:
+    """Return to Stage Select banner text in Result Screen (top-left of 2048x2048)."""
+    out = _clear_rects(orig, [(0, 0, 616, 180)])
+    patch_box(
+        out, (8, 4, 608, 90), "Ke Pilih Stage",
+        font_path=FONT_SERIF, fill=(255, 255, 255, 255),
+        stroke_fill=(12, 10, 8, 255), stroke_ratio=0.09,
+        glow_color=(255, 200, 75, 200), glow_radius=3.5, vertical=False, pad=5,
+    )
+    patch_box(
+        out, (8, 104, 608, 174), "Ke Pilih Stage",
+        font_path=FONT_SERIF, fill=(245, 245, 248, 255),
+        stroke_fill=(8, 10, 16, 255), stroke_ratio=0.10, vertical=False, pad=5,
+    )
+    return out
+
+
+def build_result_010(orig: Image.Image) -> Image.Image:
+    """Result Screen medal popup & Retry/Title buttons."""
+    out = _clear_rects(orig, [(616, 0, 1018, 400)])
+    gold_glow = (255, 200, 75, 200)
+    for gb, nb, txt in [
+        ((730, 4, 970, 96), (730, 104, 970, 172), "Ulangi"),
+        ((622, 188, 1012, 294), (622, 310, 1012, 392), "Ke Judul"),
+    ]:
+        patch_box(out, gb, txt, font_path=FONT_SERIF, fill=(255, 255, 255, 255),
+                  stroke_fill=(12, 10, 8, 255), stroke_ratio=0.09, glow_color=gold_glow,
+                  glow_radius=3.5, vertical=False, pad=5)
+        patch_box(out, nb, txt, font_path=FONT_SERIF, fill=(245, 245, 248, 255),
+                  stroke_fill=(8, 10, 16, 255), stroke_ratio=0.10, vertical=False, pad=5)
+    out = _fill_plate_patch(
+        out, (66, 218, 360, 286), (54, 252), "Didapat!",
+        exact_sample=True, font_path=FONT_SERIF, fill=(255, 238, 170, 255),
+        stroke_fill=(10, 12, 18, 255), stroke_ratio=0.10, pad=4,
     )
     return out

@@ -6,10 +6,16 @@ Perangkat lunak bebas, GNU GPL v2 atau versi lebih baru. Kredit: NOTICE.md. Tida
 GitHub: https://github.com/aldoroku76-netizen/Basara-4-Sumeragi-ver.Masamune-nativePC-
 
 Pembaruan di v1.2.0
-  - Kamus Dialog Battle 100% (rom/st/) & Audit Cutscene:
-    * Menerjemahkan seluruh 25.163 kalimat unik CJK/Kana di mods\lang_id\st_id.json (0 error
-      tag, 0 watermark) dan membangun ulang 3.095 arsip stage (1.265.758 baris terpatch).
-    * Audit rom\demo\ (444 arsip, 0 GMD).
+  - Kamus Dialog Battle 100% (rom/st/) & Bubble Word-Wrapper:
+    * Menerjemahkan seluruh 25.163 kalimat unik CJK/Kana di mods\lang_id\st_id.json (0 sisa
+      CJK, 0 error tag, 0 watermark) dengan word-wrap aman (<=38 karakter/baris, 0 bubble
+      overflow) dan membangun ulang 3.095 arsip stage (2.109.060 baris terpatch; 4.705.070/
+      4.705.070 baris non-CJK bersih).
+    * Audit rom\demo\ (444 arsip, 0 GMD); video nativePS4\movie\*.mp4 (153 file H.264+AAC)
+      memiliki hardsub Inggris yang menyatu di piksel video.
+  - Lokalisasi Layar Hasil, Menu Peta & Ikon 2P (315 Tekstur Unik / 659 Injeksi ARC):
+    * Melokalisasi Layar Hasil pasca-battle (result_000, result_002, result_010), 5 menu kiri
+      Peta (kassen_000, kassen_001), dan memulihkan piksel asli ikon 1P/2P.
   - Lisensi Resmi GPL-2.0-or-later & Metadata PE Windows:
     * Menanamkan PE VersionInfo 1.2.0.0 ke Basara4Launcher.exe & Sengoku Basara 4.exe, header
       SPDX pada launcher\*.py & scripts\*.py, serta tombol Lihat Lisensi di dialog Kredit.

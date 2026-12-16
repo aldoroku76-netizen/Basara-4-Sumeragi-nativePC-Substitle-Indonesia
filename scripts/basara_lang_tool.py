@@ -586,6 +586,29 @@ def cmd_validate(args) -> int:
         print("\nWatermarks remaining (first 15):")
         for w in (wm_hits + arc_wm_hits)[:15]:
             print(f"  [WM] {w}")
+    if getattr(args, "st_dict", None):
+        st_data = json.loads(Path(args.st_dict).read_text(encoding="utf-8"))
+        st_overflow = 0
+        st_max_vis = 0
+        st_max_lines = 0
+        for row in st_data.get("items", []):
+            tgt = row.get("target", "")
+            src = row.get("source", "")
+            if not tgt or tgt == src:
+                continue
+            for sub_b in re.split(r"<VREQ\s+[^>]+>\r?\n?", tgt):
+                if not sub_b.strip():
+                    continue
+                ls = sub_b.split("\r\n") if "\r\n" in sub_b else sub_b.split("\n")
+                st_max_lines = max(st_max_lines, len(ls))
+                line_lens = [_visible_len(x) for x in ls]
+                st_max_vis = max(st_max_vis, max(line_lens, default=0))
+                if max(line_lens, default=0) > 42 or len(ls) > 3:
+                    st_overflow += 1
+        print(f"  Battle bubble check        : max_vis_line={st_max_vis}, max_lines={st_max_lines}, overflow={st_overflow}")
+        if st_overflow:
+            errors.append(f"Bubble overflow count={st_overflow} in {args.st_dict}")
+
     if errors or wm_hits or arc_wm_hits:
         return 1
     print("[PASS] Validation passed with 0 errors and 0 watermarks.")
@@ -703,6 +726,140 @@ def cmd_inspect_title_tex(args) -> int:
             f"ascii_hits={len(ascii_runs)} dds={dds_written} png={png_written}"
         )
     return 0
+
+
+def _visible_len(s: str) -> int:
+    return len(re.sub(r"<[^>]+>", "", s))
+
+
+def _condense_id_text(text: str) -> str:
+    """Shorten verbose Indonesian phrasing while preserving every <...> tag and % placeholder."""
+    rules = [
+        (r"\byang sedang\b", ""),
+        (r"\bdengan sangat\b", "sangat"),
+        (r"\bpada saat ini\b", "kini"),
+        (r"\bsaat ini\b", "kini"),
+        (r"\btersebut\b", "itu"),
+        (r"\bmelakukan\b", ""),
+        (r"\bmenjadi\b", "jadi"),
+        (r"\badalah\b", "ialah"),
+        (r"\bsekarang juga\b", "segera"),
+        (r"\bdi dalam\b", "di"),
+        (r"\bkepada\b", "ke"),
+        (r"\buntuk\b", "tuk"),
+        (r"\bpanglima perang\b", "panglima"),
+        (r"\bmedan pertempuran\b", "medan laga"),
+        (r"\bpertempuran\b", "laga"),
+        (r"\bsangatlah\b", "sangat"),
+        (r"\btidak akan\b", "takkan"),
+        (r"\btidak bisa\b", "tak bisa"),
+        (r"\btidak ada\b", "tiada"),
+        (r"\bapakah\b", "apa"),
+        (r"\bbagaimana\b", "gimana"),
+        (r"\bkarena\b", "karna"),
+        (r"\btetapi\b", "tapi"),
+        (r"\bnamun\b", "tapi"),
+        (r"\bseperti\b", "bak"),
+        (r"\bseluruh\b", "semua"),
+        (r"\bmereka semua\b", "mereka"),
+        (r"\bkalau begitu\b", "jika begitu"),
+        (r"\bsebentar lagi\b", "segera"),
+        (r"\bdari pada\b", "dari"),
+        (r"\bdaripada\b", "dari"),
+        (r"\bsupaya\b", "agar"),
+    ]
+    out = text
+    for pat, rep in rules:
+        out = re.sub(pat, rep, out, flags=re.I)
+    out = re.sub(r"[ \t]{2,}", " ", out).strip()
+    out = re.sub(r"\s+([,.;!?])", r"\1", out)
+    return out
+
+
+def wrap_dialog_text(text: str, max_line_len: int = 36, max_lines: int = 2) -> str:
+    """Tag-aware word-wrapper for MT Framework dialogue bubbles using CRLF.
+
+    Splits multi-turn strings on <VREQ ...> boundaries so each sub-bubble wraps independently.
+    """
+    segments = re.split(r"(<VREQ\s+[^>]+>\r?\n?)", text)
+    out_parts: list[str] = []
+
+    def _wrap_tokens(txt: str, limit: int) -> list[str]:
+        raw_parts = re.findall(r"(?:<[^>]+>|[^\s<]+)+", txt)
+        # Hard-clamp any single huge non-tag token (e.g. long laugh) to limit chars
+        clamped: list[str] = []
+        for tok in raw_parts:
+            if "<" not in tok and len(tok) > limit:
+                clamped.append(tok[: limit - 3] + "...")
+            else:
+                clamped.append(tok)
+        lines: list[str] = []
+        cur = ""
+        cur_vis = 0
+        for tok in clamped:
+            t_vis = _visible_len(tok)
+            if not cur:
+                cur = tok
+                cur_vis = t_vis
+            elif cur_vis + 1 + t_vis <= limit:
+                cur = cur + " " + tok
+                cur_vis += 1 + t_vis
+            else:
+                lines.append(cur)
+                cur = tok
+                cur_vis = t_vis
+        if cur:
+            lines.append(cur)
+        return lines
+
+    def _wrap_bubble(body: str, limit: int, cap: int) -> str:
+        body_flat = re.sub(r"\r?\n", " ", body)
+        body_flat = re.sub(r"[ \t]{2,}", " ", body_flat).strip()
+        if not body_flat:
+            return ""
+        lines = _wrap_tokens(body_flat, limit)
+        if len(lines) > cap:
+            condensed = _condense_id_text(body_flat)
+            lines = _wrap_tokens(condensed, limit)
+            if len(lines) > cap and limit < 38:
+                lines = _wrap_tokens(condensed, 38)
+        while len(lines) > cap and len(lines) >= 2:
+            tail = lines.pop()
+            # Keep any closing/opening tags from dropped tail
+            kept_tags = "".join(re.findall(r"<[^>]+>", tail))
+            plain_tail = re.sub(r"<[^>]+>", "", tail).strip()
+            if plain_tail and _visible_len(lines[-1]) + 1 + len(plain_tail) <= 38:
+                lines[-1] = lines[-1] + " " + plain_tail + kept_tags
+            else:
+                lines[-1] = lines[-1].rstrip(",;:") + kept_tags
+        # Ensure every individual line is <= 38 visible chars
+        for i, ln in enumerate(lines):
+            if _visible_len(ln) > 38:
+                tags_end = "".join(re.findall(r"</(?:COL|SIZE)>", ln))
+                body_only = re.sub(r"</(?:COL|SIZE)>", "", ln)
+                while _visible_len(body_only) > 38 and " " in body_only:
+                    head, tail_tok = body_only.rsplit(" ", 1)
+                    if "<" in tail_tok:
+                        break
+                    body_only = head.rstrip(",;:") + "..."
+                if _visible_len(body_only) > 38:
+                    # Trim plain characters before any tag
+                    plain_len = _visible_len(body_only)
+                    excess = plain_len - 35
+                    if excess > 0 and "<" not in body_only:
+                        body_only = body_only[:-excess].rstrip() + "..."
+                lines[i] = body_only + tags_end
+        return "\r\n".join(lines)
+
+    for seg in segments:
+        if not seg:
+            continue
+        if seg.startswith("<VREQ"):
+            m = re.match(r"^(<VREQ\s+[^>]+>)(?:\r?\n)?$", seg)
+            out_parts.append((m.group(1) + "\r\n") if m else seg)
+        else:
+            out_parts.append(_wrap_bubble(seg, max_line_len, max_lines))
+    return "".join(out_parts)
 
 
 def _split_prefix_body(text: str) -> tuple[str, str]:
@@ -1007,6 +1164,7 @@ def main():
     p_val.add_argument("--orig", required=True)
     p_val.add_argument("--dict", required=True)
     p_val.add_argument("--arc-dir", default=None)
+    p_val.add_argument("--st-dict", default=None)
     p_val.set_defaults(func=cmd_validate)
 
     p_svfs = sub.add_parser("sync-vfs")

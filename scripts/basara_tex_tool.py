@@ -530,6 +530,11 @@ def cmd_build_all(args) -> int:
         "settei_004_ID_HQ_ps4": pat.build_settei_004,
         "stageselect_001_ID_HQ_ps4": pat.build_stageselect_001,
         "coins_001_ID_HQ_ps4": pat.build_coins_001,
+        "kassen_000_ID_HQ_ps4": pat.build_kassen_000,
+        "kassen_001_ID_HQ_ps4": pat.build_kassen_001,
+        "result_000_ID_HQ_ps4": pat.build_result_000,
+        "result_002_ID_HQ_ps4": pat.build_result_002,
+        "result_010_ID_HQ_ps4": pat.build_result_010,
     }
 
     nameplate_patterns = [

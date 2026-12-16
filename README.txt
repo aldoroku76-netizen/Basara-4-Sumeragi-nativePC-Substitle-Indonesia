@@ -5,10 +5,16 @@ Free software, GNU GPL v2 or later. Credits: NOTICE.md. No game files are includ
 GitHub: https://github.com/aldoroku76-netizen/Basara-4-Sumeragi-ver.Masamune-nativePC-
 
 What's new in v1.2.0
-  - 100% Battle Dialogue Dictionary (rom/st/) & Cutscene Audit:
-    * Translated all 25,163 unique CJK/Kana strings in mods\lang_id\st_id.json (0 tag errors,
-      0 watermarks) and rebuilt 3,095 stage ARCs (1,265,758 patched rows).
-    * Audited rom\demo\ (444 ARCs, 0 GMDs).
+  - 100% Battle Dialogue Dictionary (rom/st/) & Bubble Word-Wrapper:
+    * Translated all 25,163 unique CJK/Kana strings in mods\lang_id\st_id.json (0 remaining
+      CJK, 0 tag errors, 0 watermarks) with smart word-wrapping (<=38 visible chars/line,
+      0 bubble overflows) and rebuilt 3,095 stage ARCs (2,109,060 patched rows; 4,705,070/
+      4,705,070 non-CJK clean rows).
+    * Audited rom\demo\ (444 ARCs, 0 GMDs); nativePS4\movie\*.mp4 (153 H.264+AAC videos)
+      use burned-in English hardsubs.
+  - Result Screen, Map Menu & 2P Badge TEX Fixes (315 Unique TEX / 659 ARC Injections):
+    * Localized Post-Battle Result Screen (result_000, result_002, result_010), 5 left Map
+      Menu items (kassen_000, kassen_001), and restored 100% original 1P/2P badge pixels.
   - Official GPL-2.0-or-later License & Windows PE Metadata:
     * Embedded PE VersionInfo 1.2.0.0 into Basara4Launcher.exe and Sengoku Basara 4.exe, added
       SPDX headers to launcher\*.py and scripts\*.py, and added View LICENSE to Credits.

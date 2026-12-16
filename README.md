@@ -20,9 +20,10 @@
 
 ### 100% Battle Dialogue Dictionary (`rom/st/`), Cutscene Audit, & Official GPL-2.0-or-later Metadata
 - **Battle Dialogue Localization (`mods/lang_id/st_id.json` & `rom/st/`):**
-  - Translated all **25,163** unique CJK/Kana strings (**23,561** newly translated in `v1.2.0` with 100% `<VREQ>`, `<COL>`, `<SIZE>`, and placeholder integrity; **0** tag errors, **0** watermarks).
-  - Rebuilt **3,095** stage `.arc` / `.gmd` archives (`1,265,758` patched rows) in `mods/lang_id/nativePS4/rom/st/`.
-- **Cutscene Audit:** Scanned `rom/demo/` (`444` `.arc` files, `0` `.gmd` files) and confirmed no `rom/movie/` GMD text exists.
+  - Translated all **25,163** unique CJK/Kana strings (**0** remaining CJK items, **0** tag errors, **0** watermarks) with a Tag-Aware Smart Word-Wrapper (`<= 38` visible chars/line, **0** bubble overflows across `9,427` wrapped / `9,073` condensed entries).
+  - Rebuilt **3,095 / 3,095** stage `.arc` / `.gmd` archives (`2,109,060` patched rows; unpacked `audit-cjk` = `4,705,070 / 4,705,070` **100.00%** non-CJK clean rows), plus **100.00%** clean `rom/ui/` (`20,636/20,636`) and `rom/pl/` (`3,349/3,349`).
+- **UI & Result Screen `.tex` Localization:** Patched **315** unique `.tex` atlases (**659** ARC replacements across **92** ARCs), including Post-Battle Result Screen headers/tabs (`result_000`, `result_002`, `result_010`), 5 left Map Menu items (`kassen_000`, `kassen_001`), and restored `1P 2P` badge pixels (`mode_009`).
+- **Cutscene Audit:** Scanned `rom/demo/` (`444` `.arc` files, `0` `.gmd` files); pre-rendered `nativePS4/movie/*.mp4` (`153` files, `1920x1080` H.264 + AAC, `0` subtitle tracks) contain burned-in English hardsubs in the video frames.
 - **Official License & PE Metadata:**
   - Embedded Windows PE `VSVersionInfo` (`1.2.0.0`, `CompanyName: Timotius`, `LegalCopyright: Copyright (c) 2026 Timotius. Licensed under GPL-2.0-or-later.`) into `Basara4Launcher.exe` and `Sengoku Basara 4.exe`.
   - Added SPDX `GPL-2.0-or-later` headers to all `launcher/*.py` and `scripts/*.py` files, and added **View LICENSE** / **Lihat Lisensi** to the **Credits & License** dialog.
