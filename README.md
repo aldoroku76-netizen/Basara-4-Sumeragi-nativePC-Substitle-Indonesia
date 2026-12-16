@@ -1,6 +1,6 @@
 # 戦国BASARA4 皇 — Sengoku Basara 4 Sumeragi (Native PC Port, Launcher & Indonesian Subtitle)
 
-![Release](https://img.shields.io/badge/Release-v1.1.2-d62828?style=for-the-badge)
+![Release](https://img.shields.io/badge/Release-v1.2.0-d62828?style=for-the-badge)
 ![Subtitle](https://img.shields.io/badge/Subtitle-Indonesia%20%7C%20Original%20JP-2ea043?style=for-the-badge)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=for-the-badge&logo=windows)
 ![Graphics](https://img.shields.io/badge/Graphics-Vulkan%201.3%20%7C%20FSR%201.0-1269D8?style=for-the-badge&logo=vulkan)
@@ -16,7 +16,18 @@
 
 ---
 
-## 🇮🇩 New Update (`v1.1.2`) — Indonesian Subtitle Pack, 41 Latin Nameplates & UI Polish
+## 🆕 What's New in `v1.2.0`
+
+### 100% Battle Dialogue Dictionary (`rom/st/`), Cutscene Audit, & Official GPL-2.0-or-later Metadata
+- **Battle Dialogue Localization (`mods/lang_id/st_id.json` & `rom/st/`):**
+  - Translated all **25,163** unique CJK/Kana strings (**23,561** newly translated in `v1.2.0` with 100% `<VREQ>`, `<COL>`, `<SIZE>`, and placeholder integrity; **0** tag errors, **0** watermarks).
+  - Rebuilt **3,095** stage `.arc` / `.gmd` archives (`1,265,758` patched rows) in `mods/lang_id/nativePS4/rom/st/`.
+- **Cutscene Audit:** Scanned `rom/demo/` (`444` `.arc` files, `0` `.gmd` files) and confirmed no `rom/movie/` GMD text exists.
+- **Official License & PE Metadata:**
+  - Embedded Windows PE `VSVersionInfo` (`1.2.0.0`, `CompanyName: Timotius`, `LegalCopyright: Copyright (c) 2026 Timotius. Licensed under GPL-2.0-or-later.`) into `Basara4Launcher.exe` and `Sengoku Basara 4.exe`.
+  - Added SPDX `GPL-2.0-or-later` headers to all `launcher/*.py` and `scripts/*.py` files, and added **View LICENSE** / **Lihat Lisensi** to the **Credits & License** dialog.
+
+## 🇮🇩 Previous (`v1.1.2`) — Indonesian Subtitle Pack, 41 Latin Nameplates & UI Polish
 
 Toggle directly between **Original (JP)** and **Indonesia (ID)** inside `Basara4Launcher.exe` (Card 1: *Game Location*) via native non-destructive VFS `--mount` overrides—**zero bytes inside `game/CUSA01159` are ever overwritten**, and **zero third-party watermarks** are included.
 

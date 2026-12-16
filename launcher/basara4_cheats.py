@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 Timotius (aldoroku76-netizen)
+
 """GoldHEN cheat data for Sengoku Basara 4 Sumeragi, CUSA01159 update 01.02."""
 import struct
 from pathlib import Path

@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 Timotius (aldoroku76-netizen)
+
 """Basara 4 PC - by Timotius.   Copyright (C) 2026 Timotius.   GPL-2.0-or-later (NOTICE.md).
 
 Sengoku Basara 4 Sumeragi (CUSA01159) memory patches for the runtime loader.

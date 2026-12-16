@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 Timotius (aldoroku76-netizen)
+
 #!/usr/bin/env python3
 """Inspect a plaintext PS4 SELF or unpacked ELF; prepare a native entry-point probe.
 

@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 Timotius (aldoroku76-netizen)
+
 """Link the user's plaintext libc into a separate, reproducible probe image.
 
 The original boot.bin remains usable. Symbols are matched by library/module

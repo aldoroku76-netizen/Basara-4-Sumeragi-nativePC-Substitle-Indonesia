@@ -1,9 +1,18 @@
-Basara 4 PC - oleh Timotius (v1.1.2)
+Basara 4 PC - oleh Timotius (v1.2.0)
 ====================================
 Copyright (c) 2026 Timotius
 Sengoku Basara 4 Sumeragi (PS4, CUSA01159) berjalan secara native di Windows x64.
 Perangkat lunak bebas, GNU GPL v2 atau versi lebih baru. Kredit: NOTICE.md. Tidak termasuk file game.
 GitHub: https://github.com/aldoroku76-netizen/Basara-4-Sumeragi-ver.Masamune-nativePC-
+
+Pembaruan di v1.2.0
+  - Kamus Dialog Battle 100% (rom/st/) & Audit Cutscene:
+    * Menerjemahkan seluruh 25.163 kalimat unik CJK/Kana di mods\lang_id\st_id.json (0 error
+      tag, 0 watermark) dan membangun ulang 3.095 arsip stage (1.265.758 baris terpatch).
+    * Audit rom\demo\ (444 arsip, 0 GMD).
+  - Lisensi Resmi GPL-2.0-or-later & Metadata PE Windows:
+    * Menanamkan PE VersionInfo 1.2.0.0 ke Basara4Launcher.exe & Sengoku Basara 4.exe, header
+      SPDX pada launcher\*.py & scripts\*.py, serta tombol Lihat Lisensi di dialog Kredit.
 
 Pembaruan di v1.1.2
   - Polish UI Tekstur PS4 (.tex v157) & Nameplate 1P Layar Hasil (310 Tekstur / 92 Arsip):

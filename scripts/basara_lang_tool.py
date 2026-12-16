@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 Timotius (aldoroku76-netizen)
+
 """MT Framework ARC v7 & GMD v2 localization toolkit for Sengoku Basara 4 Sumeragi (PS4 / CUSA01159).
 
 Strictly non-destructive: reads from game/CUSA01159/nativePS4 and writes outputs only to

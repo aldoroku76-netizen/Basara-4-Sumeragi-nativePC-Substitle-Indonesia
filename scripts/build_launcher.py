@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 Timotius (aldoroku76-netizen)
+
 """Build and packaging script for Sengoku Basara 4 Launcher.
 
 Compiles launcher/basara4_launcher.py with the bundled Python 3.12 runtime and
@@ -186,6 +189,88 @@ def update_pe_icon(exe_path, ico_path):
     print(f"[+] Injected Yukimura icon ({count} frames) into {exe_path.name}")
 
 
+def _vs_pad(b: bytes) -> bytes:
+    rem = len(b) % 4
+    return b + (b"\x00" * (4 - rem) if rem else b"")
+
+
+def _vs_node(key: str, value: bytes, wtype: int, children: bytes = b"") -> bytes:
+    key_b = key.encode("utf-16-le") + b"\x00\x00"
+    hdr_len = 6 + len(key_b)
+    pad1 = b"\x00" * ((4 - hdr_len % 4) % 4)
+    val_len = len(value) // 2 if wtype == 1 else len(value)
+    body = _vs_pad(value) if value else b""
+    total = hdr_len + len(pad1) + len(body) + len(children)
+    return struct.pack("<HHH", total, val_len, wtype) + key_b + pad1 + body + children
+
+
+def build_vs_version_info(original_filename: str) -> bytes:
+    strings = [
+        ("CompanyName", "Timotius"),
+        ("FileDescription", "Sengoku Basara 4 Sumeragi Native PC Launcher (ver. Masamune)"),
+        ("FileVersion", "1.2.0.0"),
+        ("InternalName", "Basara4Launcher"),
+        ("LegalCopyright", "Copyright (c) 2026 Timotius. Licensed under GPL-2.0-or-later."),
+        ("OriginalFilename", original_filename),
+        ("ProductName", "Sengoku Basara 4 Sumeragi Native PC Port (ver. Masamune)"),
+        ("ProductVersion", "1.2.0.0"),
+    ]
+    st_children = b"".join(
+        _vs_pad(_vs_node(k, v.encode("utf-16-le") + b"\x00\x00", 1)) for k, v in strings
+    )
+    st_node = _vs_node("040904B0", b"", 1, st_children)
+    sfi_node = _vs_node("StringFileInfo", b"", 1, st_node)
+    vfi_child = _vs_node("Translation", struct.pack("<HH", 1033, 1200), 0)
+    vfi_node = _vs_node("VarFileInfo", b"", 1, vfi_child)
+    ffi = struct.pack(
+        "<13I",
+        0xFEEF04BD, 0x00010000,
+        (1 << 16) | 2, (0 << 16) | 0,
+        (1 << 16) | 2, (0 << 16) | 0,
+        0x3F, 0x0, 0x40004, 0x1, 0x0, 0x0, 0x0,
+    )
+    return _vs_node("VS_VERSION_INFO", ffi, 0, sfi_node + vfi_node)
+
+
+def update_pe_version_info(exe_path, original_filename):
+    import ctypes
+    from ctypes import wintypes
+    import pefile
+
+    exe_path = Path(exe_path).resolve()
+    full_data = exe_path.read_bytes()
+    pe = pefile.PE(data=full_data, fast_load=True)
+    overlay_offset = pe.get_overlay_data_start_offset()
+    pe.close()
+    pe_data = full_data[:overlay_offset] if overlay_offset else full_data
+    overlay_data = full_data[overlay_offset:] if overlay_offset else b""
+
+    temp_pe = ROOT / "scratch" / "temp_pe_ver.exe"
+    temp_pe.parent.mkdir(parents=True, exist_ok=True)
+    temp_pe.write_bytes(pe_data)
+
+    kernel32 = ctypes.windll.kernel32
+    kernel32.BeginUpdateResourceW.argtypes = [wintypes.LPCWSTR, wintypes.BOOL]
+    kernel32.BeginUpdateResourceW.restype = wintypes.HANDLE
+    kernel32.UpdateResourceW.argtypes = [
+        wintypes.HANDLE, wintypes.LPCWSTR, wintypes.LPCWSTR,
+        wintypes.WORD, ctypes.c_void_p, wintypes.DWORD,
+    ]
+    kernel32.EndUpdateResourceW.argtypes = [wintypes.HANDLE, wintypes.BOOL]
+
+    ver_blob = build_vs_version_info(original_filename)
+    h_update = kernel32.BeginUpdateResourceW(str(temp_pe), False)
+    if not h_update:
+        raise RuntimeError(f"BeginUpdateResourceW failed for {exe_path.name}")
+    buf = (ctypes.c_char * len(ver_blob)).from_buffer_copy(ver_blob)
+    kernel32.UpdateResourceW(h_update, ctypes.cast(16, wintypes.LPCWSTR), ctypes.cast(1, wintypes.LPCWSTR), 1033, buf, len(ver_blob))
+    kernel32.EndUpdateResourceW(h_update, False)
+
+    exe_path.write_bytes(temp_pe.read_bytes() + overlay_data)
+    temp_pe.unlink(missing_ok=True)
+    print(f"[+] Embedded PE VersionInfo 1.2.0.0 into {exe_path.name}")
+
+
 def main():
     shutil.copy2(LAUNCHER_PY, ROOT / "_internal" / "basara4_launcher.py")
     compile_with_python312()
@@ -198,6 +283,9 @@ def main():
     if yukimura_ico.is_file():
         update_pe_icon(TARGET_EXE1, yukimura_ico)
         update_pe_icon(TARGET_EXE2, yukimura_ico)
+
+    update_pe_version_info(TARGET_EXE1, TARGET_EXE1.name)
+    update_pe_version_info(TARGET_EXE2, TARGET_EXE2.name)
 
     # Clean temporary build artifacts
     for tmp in (PYC_RAW, ROOT / "scratch" / "temp_pe.exe"):

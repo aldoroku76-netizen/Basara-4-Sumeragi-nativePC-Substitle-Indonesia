@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 Timotius (aldoroku76-netizen)
+
 """Atlas and character nameplate patch definitions for Basara 4 Sumeragi PS4 UI textures."""
 import numpy as np
 from PIL import Image

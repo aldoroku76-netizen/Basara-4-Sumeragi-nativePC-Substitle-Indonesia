@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 Timotius (aldoroku76-netizen)
+
 """Read visible metadata from extracted Basara 4 add-on folders (Flexible DLC Scanner)."""
 import os
 from pathlib import Path

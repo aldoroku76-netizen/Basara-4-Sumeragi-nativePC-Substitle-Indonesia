@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 Timotius (aldoroku76-netizen)
+
 """Find the Haswell-only instructions (MOVBE, LZCNT, BMI1, F16C) in the linked image.
 
 scan_segment decodes one executable segment with iced-x86 and classifies each

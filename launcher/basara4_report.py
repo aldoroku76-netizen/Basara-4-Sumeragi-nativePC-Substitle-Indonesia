@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 Timotius (aldoroku76-netizen)
+
 """Session reports: one file per game session that answers the questions a bug report always raises
 (port and game version, machine, GPU/driver/Vulkan, settings, DLC/cheats, how the session ended, what
 failed and where), so a user only has to send that file.

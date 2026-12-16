@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 Timotius (aldoroku76-netizen)
+
 """Prepare explicit offline AppContent metadata (Flexible DLC Scanner)."""
 import argparse
 import json

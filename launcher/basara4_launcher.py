@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 Timotius (aldoroku76-netizen)
+
 """Basara 4 PC Launcher - by Timotius.
 
 
@@ -85,7 +88,7 @@ WINDOW_ICON = USER / "window_icon.bmp"
 
 CORE = BIN / "basara4-core.exe"
 
-VERSION = "1.1.2"
+VERSION = "1.2.0"
 
 BRAND = "Basara 4 PC"
 
@@ -1476,7 +1479,7 @@ DEFAULT_LOCALES = {
 
         "running_tracer": "Running, Tracer active (Press F11 at bug, then click Report)…",
 
-        "credits_btn": "Credits & Community",
+        "credits_btn": "Credits & License",
 
         "by_author": "by Timotius",
 
@@ -7798,12 +7801,28 @@ class Launcher(tk.Tk):
 
         top_bar = tk.Frame(win, bg="#070E20", padx=10, pady=10)
         top_bar.pack(fill="x", padx=10, pady=(10, 0))
-        tk.Label(top_bar, text="Sengoku Basara 4 PC — Timotius Edition:", bg="#070E20", fg="#FF4242", font=("Segoe UI Bold", 11)).pack(side="left", padx=(0, 10))
-        
-        btn_top_canvas = tk.Canvas(top_bar, width=170, height=32, bg="#070E20", bd=0, highlightthickness=0)
-        btn_top_canvas.pack(side="left")
-        CanvasButton(btn_top_canvas, 85, 16, 166, 28, text="⚡ GitHub Repository",
+        lic_summary = "GPL-2.0-or-later — Copyright (c) 2026 Timotius"
+        tk.Label(top_bar, text=f"Sengoku Basara 4 PC ({lic_summary})", bg="#070E20", fg="#FF4242", font=("Segoe UI Bold", 10)).pack(side="left", padx=(0, 10))
+
+        btn_top_canvas = tk.Canvas(top_bar, width=320, height=32, bg="#070E20", bd=0, highlightthickness=0)
+        btn_top_canvas.pack(side="right")
+        CanvasButton(btn_top_canvas, 78, 16, 150, 28, text="GitHub Repository",
                      command=lambda: webbrowser.open(f"https://github.com/{GITHUB_REPO}"), is_primary=True, lang=self.lang)
+        lic_btn_lbl = "Lihat Lisensi" if self.lang == "id" else "View LICENSE"
+
+        def _open_license():
+            lic_path = ROOT / "LICENSE"
+            if lic_path.is_file():
+                try:
+                    os.startfile(str(lic_path))
+                except Exception:
+                    box.config(state="normal")
+                    box.delete("1.0", "end")
+                    box.insert("1.0", lic_path.read_text(encoding="utf-8", errors="replace"))
+                    box.config(state="disabled")
+
+        CanvasButton(btn_top_canvas, 240, 16, 150, 28, text=lic_btn_lbl,
+                     command=_open_license, is_primary=False, lang=self.lang)
 
         box_frame = tk.Frame(win, bg="#070E20")
         box_frame.pack(fill="both", expand=True, padx=10, pady=10)

@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 Timotius (aldoroku76-netizen)
+
 """MT Framework PS4 .tex v157 (0x9D) codec, PS4 GCN Morton swizzle, and YCbCr-BC3 atlas pipeline."""
 import argparse
 import io

@@ -1,8 +1,17 @@
-Basara 4 PC - by Timotius (v1.1.2)
+Basara 4 PC - by Timotius (v1.2.0)
 ==================================
 Sengoku Basara 4 Sumeragi (PS4, CUSA01159) running natively on Windows x64.
 Free software, GNU GPL v2 or later. Credits: NOTICE.md. No game files are included.
 GitHub: https://github.com/aldoroku76-netizen/Basara-4-Sumeragi-ver.Masamune-nativePC-
+
+What's new in v1.2.0
+  - 100% Battle Dialogue Dictionary (rom/st/) & Cutscene Audit:
+    * Translated all 25,163 unique CJK/Kana strings in mods\lang_id\st_id.json (0 tag errors,
+      0 watermarks) and rebuilt 3,095 stage ARCs (1,265,758 patched rows).
+    * Audited rom\demo\ (444 ARCs, 0 GMDs).
+  - Official GPL-2.0-or-later License & Windows PE Metadata:
+    * Embedded PE VersionInfo 1.2.0.0 into Basara4Launcher.exe and Sengoku Basara 4.exe, added
+      SPDX headers to launcher\*.py and scripts\*.py, and added View LICENSE to Credits.
 
 What's new in v1.1.2
   - PS4 .tex v157 UI Polish & Battle Result 1P Nameplate (310 Unique TEX / 92 ARCs):

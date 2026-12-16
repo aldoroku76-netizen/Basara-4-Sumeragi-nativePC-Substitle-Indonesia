@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 Timotius (aldoroku76-netizen)
+
 """Controller window: maps a controller without a console (Basara 4 PC by Timotius).
 
 The mapper (bin\\basara4-pad-mapper.exe <mapping file> --ui) detects the inputs and writes

@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 Timotius (aldoroku76-netizen)
+
 import subprocess, time, ctypes
 from ctypes import wintypes
 from PIL import Image
