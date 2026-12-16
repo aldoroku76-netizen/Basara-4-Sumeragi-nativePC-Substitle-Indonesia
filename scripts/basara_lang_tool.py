@@ -1138,6 +1138,46 @@ def cmd_audit_cjk(args) -> int:
     return 1 if wm_hits > 0 else 0
 
 
+def cmd_audit_blank_vreq(args) -> int:
+    """Audit st_id.json for blank <VREQ> segments, forbidden non-ASCII, or tag/newline drift."""
+    d = json.loads(Path(args.st_dict).read_text(encoding="utf-8"))
+    items = d.get("items", [])
+    blank_vreq = 0
+    non_ascii = 0
+    tag_mismatch = 0
+    samples: list[str] = []
+
+    for it in items:
+        s = it["source"]
+        t = it.get("target", "")
+        if FMT_AND_TAG_RE.findall(t) != FMT_AND_TAG_RE.findall(s):
+            tag_mismatch += 1
+            if len(samples) < 5:
+                samples.append(f"TAG: {s[:45]!r} -> {t[:45]!r}")
+        segs = re.split(r"(<VREQ\s+[^>]+>)", t)
+        for idx in range(1, len(segs), 2):
+            after = segs[idx + 1] if idx + 1 < len(segs) else ""
+            if not after.strip():
+                blank_vreq += 1
+                if len(samples) < 8:
+                    samples.append(f"BLANK_VREQ: {t[:60]!r}")
+                break
+        if any(ord(ch) > 127 for ch in t):
+            non_ascii += 1
+            if len(samples) < 10:
+                bad = [ch for ch in t if ord(ch) > 127][:4]
+                samples.append(f"NON_ASCII {bad}: {t[:50]!r}")
+
+    print("=== Blank-VREQ & ASCII Audit ===")
+    print(f"  Items checked   : {len(items):,}")
+    print(f"  Blank <VREQ>    : {blank_vreq}")
+    print(f"  Tag mismatches  : {tag_mismatch}")
+    print(f"  Non-ASCII items : {non_ascii}")
+    for sm in samples:
+        print(" ", sm)
+    return 1 if (blank_vreq or tag_mismatch or non_ascii) else 0
+
+
 def main():
     p = argparse.ArgumentParser(description="Basara 4 Sumeragi ARC v7 / GMD v2 Language Tool")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -1194,6 +1234,10 @@ def main():
     p_aud = sub.add_parser("audit-cjk")
     p_aud.add_argument("--dir", required=True)
     p_aud.set_defaults(func=cmd_audit_cjk)
+
+    p_abv = sub.add_parser("audit-blank-vreq")
+    p_abv.add_argument("--st-dict", required=True)
+    p_abv.set_defaults(func=cmd_audit_blank_vreq)
 
     args = p.parse_args()
     raise SystemExit(args.func(args))

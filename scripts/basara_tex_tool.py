@@ -497,8 +497,9 @@ def cmd_build_all(args) -> int:
 
     game_rom = ROOT / "game" / "CUSA01159" / "nativePS4" / "rom"
     arc_rels = ["game_common.arc"] + sorted(f"ui/{p.name}" for p in (game_rom / "ui").glob("*.arc"))
-    # Per-character result nameplate archives (1P sr_name_pl on Win/Total Result)
+    # Per-character result nameplate archives (1P sr_name_pl on Win/Total Result & cp_name_pl/id_name in ui/pl/plNNN.arc)
     arc_rels += sorted(p.relative_to(game_rom).as_posix() for p in (game_rom / "ui" / "pl").glob("pl*/pl*_rt.arc"))
+    arc_rels += sorted(p.relative_to(game_rom).as_posix() for p in (game_rom / "ui" / "pl").glob("pl*/pl[0-9][0-9][0-9].arc"))
     arc_rels += sorted(p.relative_to(game_rom).as_posix() for p in (game_rom / "pl").glob("pl[0-9][0-9][0-9]/pl[0-9][0-9][0-9].arc"))
 
     static_builders = {
