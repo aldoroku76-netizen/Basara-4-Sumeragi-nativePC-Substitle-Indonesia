@@ -3,24 +3,33 @@
 
 """MT Framework PS4 .tex v157 (0x9D) codec, PS4 GCN Morton swizzle, and YCbCr-BC3 atlas pipeline."""
 import argparse
+import hashlib
 import io
 import json
+import os
 import struct
 import subprocess
 import sys
 import tempfile
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from concurrent.futures import ThreadPoolExecutor
-import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+try:
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont
+except ImportError:
+    np = None  # type: ignore[assignment]
+    Image = ImageDraw = ImageFilter = ImageFont = None  # type: ignore[assignment]
 
 ROOT = Path(__file__).resolve().parent.parent
 TEXCONV = ROOT / "tools" / "texconv.exe"
-FONT_SERIF = Path("C:/Windows/Fonts/palab.ttf")
-FONT_SANS = Path("C:/Windows/Fonts/segoeuib.ttf")
+FONT_SERIF = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / "palab.ttf"
+FONT_SANS = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / "segoeuib.ttf"
 sys.path.insert(0, str(ROOT / "scripts"))
-from basara_lang_tool import ArcV7, TEX_TYPE_HASH  # noqa: E402
+from basara_lang_tool import ArcV7, GMD_TYPE_HASH, GmdV2, TEX_TYPE_HASH, _translate_text_with_map  # noqa: E402
+
+PATCH_VERSION = "1.2.0"
 
 SAFE_PAD_MIN = 4
 MIN_STROKE_PX = 2
@@ -649,6 +658,382 @@ def cmd_build_all(args) -> int:
     return 0
 
 
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def compute_payload_stamp(mod_root: Path) -> dict:
+    hashes = {}
+    for nm in ("tex_payload.zip", "dictionary_id.json", "pl_id.json"):
+        p = mod_root / nm
+        if p.is_file():
+            hashes[nm] = _sha256_file(p)
+    return {"version": PATCH_VERSION, "hashes": hashes}
+
+
+def needs_payload_apply(mod_root: Path) -> bool:
+    stamp_p = mod_root / ".patch_stamp.json"
+    if not stamp_p.is_file():
+        return True
+    if not (mod_root / "nativePS4" / "rom" / "game_common.arc").is_file():
+        return True
+    try:
+        saved = json.loads(stamp_p.read_text(encoding="utf-8"))
+    except Exception:
+        return True
+    expected = compute_payload_stamp(mod_root)
+    return saved.get("version") != expected["version"] or saved.get("hashes") != expected["hashes"]
+
+
+def _is_junction(path: Path) -> bool:
+    try:
+        return bool(os.lstat(path).st_file_attributes & 0x400)
+    except OSError:
+        return False
+
+
+def _sync_vfs_recursive(src_dir: Path, dst_dir: Path) -> tuple[int, int, int]:
+    import _winapi
+
+    linked = junctions = kept_mod = 0
+    dst_dir.mkdir(parents=True, exist_ok=True)
+    for item in sorted(src_dir.iterdir()):
+        dst = dst_dir / item.name
+        if item.is_file():
+            if dst.exists() or dst.is_symlink():
+                try:
+                    if dst.stat().st_ino == item.stat().st_ino:
+                        linked += 1
+                    else:
+                        kept_mod += 1
+                except OSError:
+                    kept_mod += 1
+            else:
+                os.link(item, dst)
+                linked += 1
+        elif item.is_dir():
+            if dst.exists() or dst.is_symlink():
+                if _is_junction(dst):
+                    junctions += 1
+                else:
+                    l2, j2, k2 = _sync_vfs_recursive(item, dst)
+                    linked += l2
+                    junctions += j2
+                    kept_mod += k2
+            else:
+                _winapi.CreateJunction(str(item), str(dst))
+                junctions += 1
+    return linked, junctions, kept_mod
+
+
+def export_payload(game_dir: Path, mod_root: Path, out_zip: Path) -> dict:
+    """Export all modified compiled .tex v157 blobs + manifest into an LZMA zip (0 .arc files)."""
+    game_rom = game_dir / "nativePS4" / "rom"
+    mod_rom = mod_root / "nativePS4" / "rom"
+
+    # Find all standalone (st_nlink == 1) modified ARCs under game_common.arc, ui/, pl/
+    mod_arcs: list[str] = []
+    gc = mod_rom / "game_common.arc"
+    if gc.is_file() and gc.stat().st_nlink == 1:
+        mod_arcs.append("game_common.arc")
+    for sub in ("ui", "pl"):
+        sub_dir = mod_rom / sub
+        if not sub_dir.is_dir():
+            continue
+        for dp, dn, fn in os.walk(sub_dir):
+            dn[:] = [d for d in dn if not _is_junction(Path(dp) / d)]
+            for f in fn:
+                fp = Path(dp) / f
+                if f.lower().endswith(".arc") and fp.stat().st_nlink == 1:
+                    mod_arcs.append(fp.relative_to(mod_rom).as_posix())
+
+    tex_blobs: dict[str, bytes] = {}
+    arc_map: dict[str, list[str]] = {}
+    for rel in sorted(mod_arcs):
+        gp = game_rom / rel
+        mp = mod_rom / rel
+        if not gp.is_file():
+            continue
+        ga = ArcV7.load(gp)
+        ma = ArcV7.load(mp)
+        g_tex = {e.name: e for e in ga.entries if e.type_hash == TEX_TYPE_HASH}
+        changed_names: list[str] = []
+        for me in ma.entries:
+            if me.type_hash != TEX_TYPE_HASH or me.name not in g_tex:
+                continue
+            m_raw = ma.get_decompressed(me)
+            if me.name in tex_blobs:
+                changed_names.append(me.name)
+                continue
+            g_raw = ga.get_decompressed(g_tex[me.name])
+            if m_raw != g_raw:
+                tex_blobs[me.name] = m_raw
+                changed_names.append(me.name)
+        if changed_names:
+            arc_map[rel] = changed_names
+
+    name_to_id = {nm: f"tex_{i:04d}.bin" for i, nm in enumerate(sorted(tex_blobs))}
+    manifest = {
+        "version": PATCH_VERSION,
+        "tex_count": len(tex_blobs),
+        "arc_count": len(arc_map),
+        "entries": name_to_id,
+        "arcs": arc_map,
+    }
+
+    out_zip.parent.mkdir(parents=True, exist_ok=True)
+    tmp_zip = out_zip.with_suffix(".zip.tmp")
+    with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_LZMA, compresslevel=6) as zf:
+        zf.writestr("manifest.json", json.dumps(manifest, separators=(",", ":")))
+        for nm, tid in name_to_id.items():
+            zf.writestr(f"tex/{tid}", tex_blobs[nm])
+    tmp_zip.replace(out_zip)
+    return manifest
+
+
+def apply_payload(
+    game_dir: Path,
+    mod_root: Path,
+    include_st: bool = False,
+    progress_cb=None,
+) -> dict:
+    """Apply pre-compiled .tex payload + GMD JSON dictionaries onto read-only game/ dump (pure stdlib)."""
+    game_root = game_dir.resolve()
+    game_rom = game_root / "nativePS4" / "rom"
+    mod_rom = mod_root.resolve() / "nativePS4" / "rom"
+    payload_zip = mod_root / "tex_payload.zip"
+    dict_ui = mod_root / "dictionary_id.json"
+    dict_pl = mod_root / "pl_id.json"
+    dict_st = mod_root / "st_id.json"
+
+    def _emit(pct: int, msg: str):
+        if progress_cb:
+            progress_cb(pct, msg)
+
+    _emit(2, "Loading localization payload...")
+    tex_by_name: dict[str, bytes] = {}
+    arc_tex_map: dict[str, list[str]] = {}
+    if payload_zip.is_file():
+        with zipfile.ZipFile(payload_zip, "r") as zf:
+            manifest = json.loads(zf.read("manifest.json").decode("utf-8"))
+            arc_tex_map = manifest.get("arcs", {})
+            for ename, tid in manifest.get("entries", {}).items():
+                tex_by_name[ename] = zf.read(f"tex/{tid}")
+
+    # Build UI/game_common GMD patch map: arc_rel -> {gmd_path: [strings]}
+    arc_gmd_map: dict[str, dict[str, list[str]]] = {}
+    if dict_ui.is_file():
+        d_ui = json.loads(dict_ui.read_text(encoding="utf-8"))
+        for item in d_ui.get("files", []):
+            gmd_path = item["gmd_path"]
+            strings = []
+            changed = False
+            for row in item["strings"]:
+                src = row["source"]
+                tgt = row.get("target", "")
+                if isinstance(tgt, str) and tgt.strip() and tgt != src:
+                    strings.append(tgt)
+                    changed = True
+                else:
+                    strings.append(src)
+            if changed:
+                for arc_rel in item.get("arcs", []):
+                    norm_rel = arc_rel.replace("\\", "/")
+                    if norm_rel.startswith("rom/"):
+                        norm_rel = norm_rel[4:]
+                    arc_gmd_map.setdefault(norm_rel, {})[gmd_path] = strings
+
+    # Build pl/ body map
+    pl_body_map: dict[str, str] = {}
+    if dict_pl.is_file():
+        d_pl = json.loads(dict_pl.read_text(encoding="utf-8"))
+        for row in d_pl.get("items", []):
+            src, tgt = row.get("source", ""), row.get("target", "")
+            if src and tgt and tgt != src:
+                pl_body_map[src] = tgt
+
+    pl_rels: set[str] = set()
+    if pl_body_map and (game_rom / "pl").is_dir():
+        for p in sorted((game_rom / "pl").glob("pl[0-9][0-9][0-9]/pl[0-9][0-9][0-9].arc")):
+            pl_rels.add(p.relative_to(game_rom).as_posix())
+
+    target_rels = sorted(set(arc_tex_map.keys()) | set(arc_gmd_map.keys()) | pl_rels)
+    total_core = max(1, len(target_rels))
+
+    def _safe_dst(rel: str) -> Path:
+        dst = mod_rom / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if dst.parent.resolve().is_relative_to(game_root):
+            raise RuntimeError(f"Refusing to write inside game/: {rel}")
+        return dst
+
+    def _patch_core_one(rel: str) -> int:
+        src_arc = game_rom / rel
+        if not src_arc.is_file():
+            return 0
+        arc = ArcV7.load(src_arc)
+        changed = False
+
+        # 1. UI/game_common GMD updates
+        for gmd_path, new_strings in arc_gmd_map.get(rel, {}).items():
+            entry = next((e for e in arc.entries if e.name == gmd_path), None)
+            if not entry:
+                continue
+            gmd = GmdV2.parse(arc.get_decompressed(entry))
+            if len(new_strings) == gmd.section_count:
+                gmd.strings = new_strings
+                arc.replace_entry_bytes(gmd_path, gmd.to_bytes(preserve_header_sec_sz=False))
+                changed = True
+
+        # 2. pl/ GMD updates
+        if rel in pl_rels and pl_body_map:
+            for e in list(arc.entries):
+                if e.type_hash != GMD_TYPE_HASH:
+                    continue
+                gmd = GmdV2.parse(arc.get_decompressed(e))
+                new_s = []
+                g_chg = False
+                for s in gmd.strings:
+                    t = _translate_text_with_map(s, pl_body_map)
+                    if t is not None and t != s:
+                        new_s.append(t)
+                        g_chg = True
+                    else:
+                        new_s.append(s)
+                if g_chg:
+                    gmd.strings = new_s
+                    arc.replace_entry_bytes(e.name, gmd.to_bytes(preserve_header_sec_sz=False))
+                    changed = True
+
+        # 3. Pre-compiled TEX v157 payload updates
+        for ename in arc_tex_map.get(rel, []):
+            blob = tex_by_name.get(ename)
+            if blob is not None and arc.replace_entry_bytes(ename, blob):
+                changed = True
+
+        if changed:
+            dst = _safe_dst(rel)
+            if dst.exists() or dst.is_symlink():
+                dst.unlink()
+            dst.write_bytes(arc.to_bytes())
+            return 1
+        return 0
+
+    workers = min(8, os.cpu_count() or 4)
+    patched_core = 0
+    done = 0
+    _emit(8, f"Patching UI, nameplates & character ARCs (0/{total_core})...")
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        for res in ex.map(_patch_core_one, target_rels):
+            patched_core += res
+            done += 1
+            if done % 10 == 0 or done == total_core:
+                pct = 8 + int(done / total_core * (40 if include_st else 82))
+                _emit(pct, f"Patching UI, nameplates & character ARCs ({done}/{total_core})...")
+
+    # Sync VFS hardlinks/junctions for ui and pl
+    for sub in ("ui", "pl"):
+        if (game_rom / sub).is_dir():
+            _sync_vfs_recursive(game_rom / sub, mod_rom / sub)
+
+    st_patched = 0
+    if include_st and dict_st.is_file() and (game_rom / "st").is_dir():
+        _emit(50, "Loading battle dialogue dictionary (st_id.json)...")
+        d_st = json.loads(dict_st.read_text(encoding="utf-8"))
+        st_body_map = {
+            r["source"]: r["target"]
+            for r in d_st.get("items", [])
+            if r.get("source") and r.get("target") and r["target"] != r["source"]
+        }
+        st_arcs = []
+        for ap in sorted((game_rom / "st").rglob("*.arc")):
+            with open(ap, "rb") as f:
+                hdr = f.read(8)
+                if len(hdr) < 8 or hdr[:4] != b"ARC\x00":
+                    continue
+                _, cnt = struct.unpack_from("<HH", hdr, 4)
+                toc = f.read(cnt * 80)
+                if any(struct.unpack_from("<I", toc, i * 80 + 64)[0] == GMD_TYPE_HASH for i in range(cnt)):
+                    st_arcs.append(ap.relative_to(game_rom).as_posix())
+
+        def _patch_st_one(rel: str) -> int:
+            arc = ArcV7.load(game_rom / rel)
+            arc_chg = False
+            for e in list(arc.entries):
+                if e.type_hash != GMD_TYPE_HASH:
+                    continue
+                gmd = GmdV2.parse(arc.get_decompressed(e))
+                new_s = []
+                g_chg = False
+                for s in gmd.strings:
+                    t = _translate_text_with_map(s, st_body_map)
+                    if t is not None and t != s:
+                        new_s.append(t)
+                        g_chg = True
+                    else:
+                        new_s.append(s)
+                if g_chg:
+                    gmd.strings = new_s
+                    arc.replace_entry_bytes(e.name, gmd.to_bytes(preserve_header_sec_sz=False))
+                    arc_chg = True
+            if arc_chg:
+                dst = _safe_dst(rel)
+                if dst.exists() or dst.is_symlink():
+                    dst.unlink()
+                dst.write_bytes(arc.to_bytes())
+                return 1
+            return 0
+
+        tot_st = max(1, len(st_arcs))
+        st_done = 0
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            for res in ex.map(_patch_st_one, st_arcs):
+                st_patched += res
+                st_done += 1
+                if st_done % 100 == 0 or st_done == tot_st:
+                    pct = 52 + int(st_done / tot_st * 43)
+                    _emit(pct, f"Building battle stage subtitles ({st_done}/{tot_st})...")
+        _sync_vfs_recursive(game_rom / "st", mod_rom / "st")
+
+    stamp = compute_payload_stamp(mod_root)
+    stamp["st_built"] = bool(include_st and st_patched > 0) or bool(
+        (mod_root / ".patch_stamp.json").is_file()
+        and json.loads((mod_root / ".patch_stamp.json").read_text(encoding="utf-8")).get("st_built")
+    )
+    stamp["patched_arcs"] = patched_core
+    stamp["st_patched_arcs"] = st_patched
+    (mod_root / ".patch_stamp.json").write_text(json.dumps(stamp, indent=2), encoding="utf-8")
+    _emit(100, "Indonesian localization ready.")
+    return stamp
+
+
+def cmd_export_payload(args) -> int:
+    game_dir = Path(args.game_dir)
+    mod_root = Path(args.mod_root)
+    out_zip = Path(args.out)
+    manifest = export_payload(game_dir, mod_root, out_zip)
+    sz_mb = out_zip.stat().st_size / (1024 * 1024)
+    print(f"[PASS] export-payload -> {out_zip} ({manifest['tex_count']} unique TEX across {manifest['arc_count']} ARCs, {sz_mb:.2f} MB)")
+    return 0
+
+
+def cmd_apply_payload(args) -> int:
+    import time
+    t0 = time.perf_counter()
+
+    def _p(pct, msg):
+        print(f"  [{pct:3d}%] {msg}", flush=True)
+
+    stamp = apply_payload(Path(args.game_dir), Path(args.mod_root), include_st=args.include_st, progress_cb=_p)
+    dt = time.perf_counter() - t0
+    print(f"[PASS] apply-payload done in {dt:.2f}s (core_arcs={stamp['patched_arcs']}, st_arcs={stamp['st_patched_arcs']})")
+    return 0
+
+
 def main():
     p = argparse.ArgumentParser(description="Basara 4 PS4 TEX v157 Pipeline")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -661,6 +1046,19 @@ def main():
     p_ba.add_argument("--preview-dir", default="")
     p_ba.add_argument("--inject", action="store_true")
     p_ba.set_defaults(func=cmd_build_all)
+
+    p_ep = sub.add_parser("export-payload")
+    p_ep.add_argument("--game-dir", default=str(ROOT / "game" / "CUSA01159"))
+    p_ep.add_argument("--mod-root", default=str(ROOT / "mods" / "lang_id"))
+    p_ep.add_argument("--out", default=str(ROOT / "mods" / "lang_id" / "tex_payload.zip"))
+    p_ep.set_defaults(func=cmd_export_payload)
+
+    p_ap = sub.add_parser("apply-payload")
+    p_ap.add_argument("--game-dir", default=str(ROOT / "game" / "CUSA01159"))
+    p_ap.add_argument("--mod-root", default=str(ROOT / "mods" / "lang_id"))
+    p_ap.add_argument("--include-st", action="store_true")
+    p_ap.set_defaults(func=cmd_apply_payload)
+
     args = p.parse_args()
     raise SystemExit(args.func(args))
 

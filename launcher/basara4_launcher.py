@@ -5570,6 +5570,11 @@ class Launcher(tk.Tk):
 
         res = self.cfg.get("resolution", "native")
 
+        if self.game_lang == "id" and self._needs_id_patch():
+            self._deiconify()
+            if not self._run_id_patch_modal(game, include_st=False):
+                return
+
         avail_mb = check_commit_limit_mb()
 
         if res in ("1440p", "1800p", "4K"):
@@ -5809,6 +5814,91 @@ class Launcher(tk.Tk):
         self._vulkan_warning_win = None
         return result["proceed"]
 
+    def _needs_id_patch(self):
+        """Return True if mods/lang_id has a payload that has not been applied to game/ ARCs yet."""
+        mod_root = MODS / "lang_id"
+        if not (mod_root / "tex_payload.zip").is_file() and not (mod_root / "dictionary_id.json").is_file():
+            return False
+        try:
+            scripts_dir = str(ROOT / "scripts")
+            if scripts_dir not in sys.path:
+                sys.path.insert(0, scripts_dir)
+            import basara_tex_tool
+            return basara_tex_tool.needs_payload_apply(mod_root)
+        except Exception as e:
+            log_launch(f"Patch stamp check warning: {e}")
+            return not (mod_root / "nativePS4" / "rom" / "game_common.arc").is_file()
+
+    def _run_id_patch_modal(self, game_dir, include_st=False):
+        """Build localized ARCs from payload in a background thread with a themed progress modal."""
+        is_id = (self.lang == "id")
+        title = (
+            ("Membangun Subtitle Battle (rom/st)" if is_id else "Building Battle Subtitles (rom/st)")
+            if include_st
+            else ("Menyiapkan Patch Bahasa Indonesia..." if is_id else "Preparing Indonesian Localization...")
+        )
+        win = tk.Toplevel(self)
+        win.title(title)
+        self._apply_window_icon(win)
+        apply_dark_titlebar(win)
+        win.configure(bg=ROOT_BG)
+        win.geometry("500x190")
+        win.resizable(False, False)
+        win.transient(self)
+        win.grab_set()
+        win.protocol("WM_DELETE_WINDOW", lambda: None)
+
+        card = tk.Frame(win, bg=CARD_BG, highlightbackground=CARD_BORDER, highlightthickness=1, padx=18, pady=16)
+        card.pack(fill="both", expand=True, padx=12, pady=12)
+        tk.Label(card, text=title, bg=CARD_BG, fg=CRIMSON_HEADER, font=("Segoe UI Bold", 12)).pack(anchor="w")
+        msg_var = tk.StringVar(value="Memulai..." if is_id else "Starting...")
+        tk.Label(card, textvariable=msg_var, bg=CARD_BG, fg=FG, font=("Segoe UI", 9), wraplength=440, justify="left").pack(anchor="w", pady=(8, 10))
+        bar = ttk.Progressbar(card, mode="determinate", maximum=100, length=440)
+        bar.pack(fill="x", pady=(0, 6))
+        pct_var = tk.StringVar(value="0%")
+        tk.Label(card, textvariable=pct_var, bg=CARD_BG, fg=GOLD_TEXT, font=("Segoe UI Bold", 9)).pack(anchor="e")
+
+        state = {"done": False, "err": None}
+
+        def _on_progress(pct, msg):
+            self.after(0, lambda p=pct, m=msg: (bar.configure(value=p), pct_var.set(f"{p}%"), msg_var.set(m)))
+
+        def _worker():
+            try:
+                scripts_dir = str(ROOT / "scripts")
+                if scripts_dir not in sys.path:
+                    sys.path.insert(0, scripts_dir)
+                import basara_tex_tool
+                basara_tex_tool.apply_payload(
+                    Path(game_dir),
+                    MODS / "lang_id",
+                    include_st=include_st,
+                    progress_cb=_on_progress,
+                )
+            except Exception as exc:
+                state["err"] = str(exc)
+                log_launch(f"Auto-patch failed: {exc}\n{traceback.format_exc()}")
+            finally:
+                state["done"] = True
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+        def _poll():
+            if not state["done"]:
+                self.after(80, _poll)
+                return
+            try:
+                win.destroy()
+            except tk.TclError:
+                pass
+
+        self.after(80, _poll)
+        self.wait_window(win)
+        if state["err"]:
+            messagebox.showerror(title, f"{('Gagal membangun patch:' if is_id else 'Patch build failed:')}\n{state['err']}")
+            return False
+        return True
+
     def on_play(self):
 
         if self.busy or self.proc:
@@ -5862,6 +5952,11 @@ class Launcher(tk.Tk):
                 return
 
 
+
+        if self.game_lang == "id" and self._needs_id_patch():
+            self._deiconify()
+            if not self._run_id_patch_modal(game, include_st=False):
+                return
 
         avail_mb = check_commit_limit_mb()
 
@@ -7809,7 +7904,7 @@ class Launcher(tk.Tk):
         lic_summary = "GPL-2.0-or-later — Copyright (c) 2026 Timotius"
         tk.Label(top_bar, text=f"Sengoku Basara 4 PC ({lic_summary})", bg="#070E20", fg="#FF4242", font=("Segoe UI Bold", 10)).pack(side="left", padx=(0, 10))
 
-        btn_top_canvas = tk.Canvas(top_bar, width=320, height=32, bg="#070E20", bd=0, highlightthickness=0)
+        btn_top_canvas = tk.Canvas(top_bar, width=480, height=32, bg="#070E20", bd=0, highlightthickness=0)
         btn_top_canvas.pack(side="right")
         CanvasButton(btn_top_canvas, 78, 16, 150, 28, text="GitHub Repository",
                      command=lambda: webbrowser.open(f"https://github.com/{GITHUB_REPO}"), is_primary=True, lang=self.lang)
@@ -7826,8 +7921,26 @@ class Launcher(tk.Tk):
                     box.insert("1.0", lic_path.read_text(encoding="utf-8", errors="replace"))
                     box.config(state="disabled")
 
-        CanvasButton(btn_top_canvas, 240, 16, 150, 28, text=lic_btn_lbl,
+        CanvasButton(btn_top_canvas, 238, 16, 140, 28, text=lic_btn_lbl,
                      command=_open_license, is_primary=False, lang=self.lang)
+
+        st_btn_lbl = "Subtitle Battle" if self.lang == "id" else "Build Battle Subs"
+
+        def _build_st():
+            game_p = Path(self.cfg["game"]) if self.cfg.get("game") else None
+            if not game_p or not (game_p / "eboot.bin").is_file():
+                messagebox.showerror(self.t("err_cannot_start"), self.t("err_choose_game"), parent=win)
+                return
+            if self._run_id_patch_modal(game_p, include_st=True):
+                ok_msg = (
+                    "Subtitle penuh 3.095 stage battle (rom/st/) berhasil dibangun!"
+                    if self.lang == "id"
+                    else "All 3,095 battle stage subtitles (rom/st/) were built locally!"
+                )
+                messagebox.showinfo(st_btn_lbl, ok_msg, parent=win)
+
+        CanvasButton(btn_top_canvas, 396, 16, 150, 28, text=st_btn_lbl,
+                     command=_build_st, is_primary=False, lang=self.lang)
 
         box_frame = tk.Frame(win, bg="#070E20")
         box_frame.pack(fill="both", expand=True, padx=10, pady=10)

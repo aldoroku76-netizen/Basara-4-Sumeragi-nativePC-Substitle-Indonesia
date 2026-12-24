@@ -29,7 +29,7 @@
   - Added SPDX `GPL-2.0-or-later` headers to all `launcher/*.py` and `scripts/*.py` files, and added **View LICENSE** / **Lihat Lisensi** to the **Credits & License** dialog.
 - **HD 1:1 Date Masamune Icon & GitHub-Ready Package (`< 1 GB`):**
   - Replaced legacy silhouette icon with a 2× supersampled 1:1 obsidian badge (`basara4.png` `512×512` + 7-layer `basara4.ico` `256/128/64/48/32/24/16 px`, crisp UnsharpMask on small layers) embedded natively in `Basara4Launcher.exe`, `Sengoku Basara 4.exe`, and the window title bar/taskbar (`scripts/build_icon.py`).
-  - Portable release package (`scripts/package_release.py`): `out/basara4-masamune-windows-v1.2.0.zip` (`< 1 GB`, including `ui/pl/` 80 ARCs, `pl/` 40 ARCs, `dictionary_id.json`, and `st_id.json`; raw `rom/st/` stage ARCs can be built locally via `scripts/basara_lang_tool.py`).
+  - Portable **payload-only** release package (`scripts/package_release.py`): **0** raw game `.arc` files inside the zip — bundles `tex_payload.zip` (`5.93 MB`, 315 compiled `.tex` v157 blobs) + `dictionary_id.json` + `pl_id.json` + `st_id.json`. On first launch in **Indonesia (ID)** mode, `Basara4Launcher.exe` automatically patches your local `game/CUSA01159/` dump (read-only!) into `mods/lang_id/` in ~4 seconds with a progress modal (optional 3,095 stage battle subtitle builder available in **Credits & License**).
 
 ## 🇮🇩 Previous (`v1.1.2`) — Indonesian Subtitle Pack, 41 Latin Nameplates & UI Polish
 

@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (c) 2026 Timotius (aldoroku76-netizen)
 
-"""Build GitHub-ready portable release archive (< 1 GB) without raw rom/st/ ARCs."""
+"""Build ultra-lightweight GitHub-ready release archive (< 150 MB, 0 .arc game assets)."""
 import os
 import zipfile
+from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -30,6 +31,14 @@ TOP_DIRS = [
     "scripts",
 ]
 
+PAYLOAD_FILES = [
+    "mods/lang_id/dictionary_id.json",
+    "mods/lang_id/pl_id.json",
+    "mods/lang_id/st_id.json",
+    "mods/lang_id/tex_payload.zip",
+    "mods/lang_id/mod_info.ini",
+]
+
 EXCLUDE_DIR_NAMES = {"__pycache__", ".git", "scratch", "game", "DLC", "tools", "user", "out"}
 
 
@@ -44,7 +53,7 @@ def main() -> None:
     OUT_ZIP.parent.mkdir(parents=True, exist_ok=True)
     files: dict[str, Path] = {}
 
-    for rel in TOP_FILES:
+    for rel in TOP_FILES + PAYLOAD_FILES:
         p = ROOT / rel
         if p.is_file():
             files[rel] = p
@@ -62,43 +71,25 @@ def main() -> None:
                 rel = fp.relative_to(ROOT).as_posix()
                 files[rel] = fp
 
-    # Include mods/lang_id JSON dictionaries + standalone modified ARCs (excl. rom/st/ raw stage ARCs)
-    mod_root = ROOT / "mods" / "lang_id"
-    if mod_root.is_dir():
-        for jname in ("dictionary_id.json", "pl_id.json", "st_id.json"):
-            jp = mod_root / jname
-            if jp.is_file():
-                files[jp.relative_to(ROOT).as_posix()] = jp
+    arc_cnt = sum(1 for r in files if r.lower().endswith(".arc"))
+    if arc_cnt:
+        raise RuntimeError(f"Refusing to package {arc_cnt} raw .arc game file(s)")
 
-        mod_rom = mod_root / "nativePS4" / "rom"
-        gc = mod_rom / "game_common.arc"
-        if gc.is_file() and gc.stat().st_nlink == 1:
-            files[gc.relative_to(ROOT).as_posix()] = gc
-
-        for sub in ("ui", "pl"):
-            sub_dir = mod_rom / sub
-            if not sub_dir.is_dir():
-                continue
-            for dp, dn, fn in os.walk(sub_dir):
-                dn[:] = [d for d in dn if d not in EXCLUDE_DIR_NAMES and not is_junction(Path(dp) / d)]
-                for f in fn:
-                    fp = Path(dp) / f
-                    if fp.stat().st_nlink == 1:
-                        files[fp.relative_to(ROOT).as_posix()] = fp
-
-    with zipfile.ZipFile(TMP_ZIP, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+    with zipfile.ZipFile(TMP_ZIP, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         for rel in sorted(files):
             zf.write(files[rel], rel)
 
     TMP_ZIP.replace(OUT_ZIP)
     sz_mb = OUT_ZIP.stat().st_size / (1024 * 1024)
-    ui_pl_cnt = sum(1 for r in files if r.startswith("mods/lang_id/nativePS4/rom/ui/pl/"))
-    pl_cnt = sum(1 for r in files if r.startswith("mods/lang_id/nativePS4/rom/pl/"))
-    st_cnt = sum(1 for r in files if r.startswith("mods/lang_id/nativePS4/rom/st/"))
-    print(
-        f"[PASS] Packaged {OUT_ZIP.name}: {len(files)} files, {sz_mb:.2f} MB "
-        f"(ui/pl={ui_pl_cnt}, pl={pl_cnt}, st={st_cnt})"
-    )
+    by_dir = defaultdict(lambda: [0, 0])
+    with zipfile.ZipFile(OUT_ZIP, "r") as zf:
+        for info in zf.infolist():
+            top = info.filename.split("/")[0] if "/" in info.filename else "(root)"
+            by_dir[top][0] += 1
+            by_dir[top][1] += info.compress_size
+    print(f"[PASS] Packaged {OUT_ZIP.name}: {len(files)} files, {sz_mb:.2f} MB (arc_files=0)")
+    for k, (c, cs) in sorted(by_dir.items(), key=lambda x: -x[1][1]):
+        print(f"  {k:12s}: {c:4d} files | {cs/(1024*1024):6.2f} MB")
 
 
 if __name__ == "__main__":

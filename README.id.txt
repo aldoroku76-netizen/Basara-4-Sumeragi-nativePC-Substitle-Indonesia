@@ -21,7 +21,8 @@ Pembaruan di v1.2.0
       SPDX pada launcher\*.py & scripts\*.py, serta tombol Lihat Lisensi di dialog Kredit.
   - Ikon HD 1:1 Date Masamune & Paket Rilis Siap-GitHub (<1 GB):
     * basara4.ico 7-layer (256..16 px) & basara4.png 512x512 tertanam di kedua EXE serta
-      title bar/taskbar launcher; arsip portabel dibuat lewat scripts\package_release.py.
+      title bar/taskbar launcher; arsip payload murni super ringan (0 file .arc game, ~130 MB)
+      yang otomatis mem-patch dari dump lokal Anda saat pertama kali mode Indonesia (ID) (~4 detik).
 
 Pembaruan di v1.1.2
   - Polish UI Tekstur PS4 (.tex v157) & Nameplate 1P Layar Hasil (310 Tekstur / 92 Arsip):

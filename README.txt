@@ -20,7 +20,8 @@ What's new in v1.2.0
       SPDX headers to launcher\*.py and scripts\*.py, and added View LICENSE to Credits.
   - HD 1:1 Date Masamune Icon & GitHub-Ready Package (<1 GB):
     * 7-layer basara4.ico (256..16 px) & 512x512 basara4.png embedded in both EXEs and
-      launcher title bar/taskbar; portable zip built via scripts\package_release.py.
+      launcher title bar/taskbar; ultra-light payload-only zip (0 .arc game files, ~130 MB)
+      auto-patches from your local game dump on first Indonesia (ID) launch (~4 seconds).
 
 What's new in v1.1.2
   - PS4 .tex v157 UI Polish & Battle Result 1P Nameplate (310 Unique TEX / 92 ARCs):
