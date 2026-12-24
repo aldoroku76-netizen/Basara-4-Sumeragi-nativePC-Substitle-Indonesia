@@ -2020,6 +2020,8 @@ def apply_window_native_icon(window, icon_path):
         LR_DEFAULTSIZE = 0x00000040
 
         hicon_big = ctypes.windll.user32.LoadImageW(
+            None, str(icon_path), IMAGE_ICON, 48, 48, LR_LOADFROMFILE
+        ) or ctypes.windll.user32.LoadImageW(
             None, str(icon_path), IMAGE_ICON, 0, 0, LR_LOADFROMFILE | LR_DEFAULTSIZE
         )
         hicon_sm = ctypes.windll.user32.LoadImageW(
@@ -3937,6 +3939,7 @@ class Launcher(tk.Tk):
 
 
         icon_path = get_resource_path("basara4.ico")
+        icon_png_path = get_resource_path("basara4.png")
         self._icon_path = str(icon_path) if (icon_path and icon_path.is_file()) else None
         self._icon_photo = None
         self._icon_photos = []
@@ -3944,13 +3947,15 @@ class Launcher(tk.Tk):
             try:
                 self.iconbitmap(self._icon_path)
                 if Image and ImageTk:
-                    raw_ico = Image.open(self._icon_path)
+                    src_img_path = str(icon_png_path) if (icon_png_path and icon_png_path.is_file()) else self._icon_path
+                    raw_ico = Image.open(src_img_path).convert("RGBA")
                     for sz in [16, 24, 32, 48, 64, 128, 256]:
                         im_sz = raw_ico.resize((sz, sz), Image.Resampling.LANCZOS)
                         self._icon_photos.append(ImageTk.PhotoImage(im_sz))
                     self._icon_photo = self._icon_photos[4]
                     self.iconphoto(True, *self._icon_photos)
-                log_debug(f"Yukimura emblem icon loaded: {self._icon_path}")
+                self.after(50, lambda: apply_window_native_icon(self, self._icon_path))
+                log_debug(f"Date Masamune HD icon loaded: {self._icon_path}")
             except Exception as e:
                 log_debug(f"Could not load iconbitmap: {e}")
 

@@ -166,27 +166,67 @@ def update_pe_icon(exe_path, ico_path):
         grp_entries += struct.pack("<BBBBHHIH", e["w"], e["h"], e["colors"], e["res"], e["planes"], e["bpp"], e["size"], idx)
     grp_data = grp_header + bytes(grp_entries)
 
-    h_update = kernel32.BeginUpdateResourceW(str(temp_pe), False)
-    if not h_update:
-        return
+    import pefile
+
+    # Detect existing resource languages for RT_ICON / RT_GROUP_ICON so we replace the old icon cleanly.
+    old_icons: list[tuple[int, int]] = []
+    old_groups: list[tuple[int, int]] = []
+    try:
+        pe_tmp = pefile.PE(str(temp_pe), fast_load=True)
+        pe_tmp.parse_data_directories(directories=[pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_RESOURCE"]])
+        for rt in getattr(pe_tmp, "DIRECTORY_ENTRY_RESOURCE", None).entries:
+            if rt.id == 3:  # RT_ICON
+                for nm in rt.directory.entries:
+                    for lg in nm.directory.entries:
+                        old_icons.append((nm.id, lg.id))
+            elif rt.id == 14:  # RT_GROUP_ICON
+                for nm in rt.directory.entries:
+                    for lg in nm.directory.entries:
+                        old_groups.append((nm.id, lg.id))
+        pe_tmp.close()
+    except Exception:
+        pass
 
     from ctypes import wintypes
     RT_ICON = ctypes.cast(3, wintypes.LPCWSTR)
     RT_GROUP_ICON = ctypes.cast(14, wintypes.LPCWSTR)
 
+    kernel32.BeginUpdateResourceW.argtypes = [wintypes.LPCWSTR, wintypes.BOOL]
+    kernel32.BeginUpdateResourceW.restype = wintypes.HANDLE
+    kernel32.UpdateResourceW.argtypes = [
+        wintypes.HANDLE, wintypes.LPCWSTR, wintypes.LPCWSTR,
+        wintypes.WORD, ctypes.c_void_p, wintypes.DWORD,
+    ]
+    kernel32.UpdateResourceW.restype = wintypes.BOOL
+    kernel32.EndUpdateResourceW.argtypes = [wintypes.HANDLE, wintypes.BOOL]
+    kernel32.EndUpdateResourceW.restype = wintypes.BOOL
+
+    h_update = kernel32.BeginUpdateResourceW(str(temp_pe), False)
+    if not h_update:
+        raise RuntimeError(f"BeginUpdateResourceW failed for {exe_path.name}")
+
+    for old_id, old_lang in old_icons:
+        kernel32.UpdateResourceW(h_update, RT_ICON, ctypes.cast(old_id, wintypes.LPCWSTR), old_lang, None, 0)
+    for old_gid, old_glang in old_groups:
+        kernel32.UpdateResourceW(h_update, RT_GROUP_ICON, ctypes.cast(old_gid, wintypes.LPCWSTR), old_glang, None, 0)
+
+    ICON_LANG = 1033  # Match standard Windows en-US / PyInstaller / VS_VERSION_INFO resource lang
     for idx, e in enumerate(ico_entries, start=1):
         icon_id = ctypes.cast(idx, wintypes.LPCWSTR)
         raw_buf = (ctypes.c_char * len(e["data"])).from_buffer_copy(e["data"])
-        kernel32.UpdateResourceW(h_update, RT_ICON, icon_id, 0, raw_buf, len(e["data"]))
+        if not kernel32.UpdateResourceW(h_update, RT_ICON, icon_id, ICON_LANG, raw_buf, len(e["data"])):
+            raise RuntimeError(f"UpdateResourceW(RT_ICON, {idx}) failed for {exe_path.name}")
 
     grp_buf = (ctypes.c_char * len(grp_data)).from_buffer_copy(grp_data)
-    kernel32.UpdateResourceW(h_update, RT_GROUP_ICON, ctypes.cast(1, wintypes.LPCWSTR), 0, grp_buf, len(grp_data))
-    kernel32.EndUpdateResourceW(h_update, False)
+    if not kernel32.UpdateResourceW(h_update, RT_GROUP_ICON, ctypes.cast(1, wintypes.LPCWSTR), ICON_LANG, grp_buf, len(grp_data)):
+        raise RuntimeError(f"UpdateResourceW(RT_GROUP_ICON) failed for {exe_path.name}")
+    if not kernel32.EndUpdateResourceW(h_update, False):
+        raise RuntimeError(f"EndUpdateResourceW failed for {exe_path.name}")
 
     new_pe_data = temp_pe.read_bytes()
     final_data = new_pe_data + overlay_data
     exe_path.write_bytes(final_data)
-    print(f"[+] Injected Yukimura icon ({count} frames) into {exe_path.name}")
+    print(f"[+] Injected Date Masamune HD icon ({count} frames, lang={ICON_LANG}) into {exe_path.name}")
 
 
 def _vs_pad(b: bytes) -> bytes:
