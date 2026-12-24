@@ -19,6 +19,9 @@ Pembaruan di v1.2.0
   - Lisensi Resmi GPL-2.0-or-later & Metadata PE Windows:
     * Menanamkan PE VersionInfo 1.2.0.0 ke Basara4Launcher.exe & Sengoku Basara 4.exe, header
       SPDX pada launcher\*.py & scripts\*.py, serta tombol Lihat Lisensi di dialog Kredit.
+  - Ikon HD 1:1 Date Masamune & Paket Rilis Siap-GitHub (<1 GB):
+    * basara4.ico 7-layer (256..16 px) & basara4.png 512x512 tertanam di kedua EXE serta
+      title bar/taskbar launcher; arsip portabel dibuat lewat scripts\package_release.py.
 
 Pembaruan di v1.1.2
   - Polish UI Tekstur PS4 (.tex v157) & Nameplate 1P Layar Hasil (310 Tekstur / 92 Arsip):

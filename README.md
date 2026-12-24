@@ -27,6 +27,9 @@
 - **Official License & PE Metadata:**
   - Embedded Windows PE `VSVersionInfo` (`1.2.0.0`, `CompanyName: Timotius`, `LegalCopyright: Copyright (c) 2026 Timotius. Licensed under GPL-2.0-or-later.`) into `Basara4Launcher.exe` and `Sengoku Basara 4.exe`.
   - Added SPDX `GPL-2.0-or-later` headers to all `launcher/*.py` and `scripts/*.py` files, and added **View LICENSE** / **Lihat Lisensi** to the **Credits & License** dialog.
+- **HD 1:1 Date Masamune Icon & GitHub-Ready Package (`< 1 GB`):**
+  - Replaced legacy silhouette icon with a 2× supersampled 1:1 obsidian badge (`basara4.png` `512×512` + 7-layer `basara4.ico` `256/128/64/48/32/24/16 px`, crisp UnsharpMask on small layers) embedded natively in `Basara4Launcher.exe`, `Sengoku Basara 4.exe`, and the window title bar/taskbar (`scripts/build_icon.py`).
+  - Portable release package (`scripts/package_release.py`): `out/basara4-masamune-windows-v1.2.0.zip` (`< 1 GB`, including `ui/pl/` 80 ARCs, `pl/` 40 ARCs, `dictionary_id.json`, and `st_id.json`; raw `rom/st/` stage ARCs can be built locally via `scripts/basara_lang_tool.py`).
 
 ## 🇮🇩 Previous (`v1.1.2`) — Indonesian Subtitle Pack, 41 Latin Nameplates & UI Polish
 
