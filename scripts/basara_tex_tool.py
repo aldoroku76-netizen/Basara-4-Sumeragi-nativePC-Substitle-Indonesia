@@ -277,6 +277,84 @@ def cmd_gate_roundtrip(args) -> int:
     return 0
 
 
+# Hard UV Build Gate audit tracker (populated by patch_box / register_patch_rect)
+_AUDIT_CURRENT_TEX: str = ""
+_AUDIT_RECORDS: dict[str, list[dict]] = {}
+
+
+def set_audit_tex(tex_name: str) -> None:
+    global _AUDIT_CURRENT_TEX
+    _AUDIT_CURRENT_TEX = tex_name
+    _AUDIT_RECORDS.setdefault(tex_name, [])
+
+
+def reset_audit() -> None:
+    global _AUDIT_CURRENT_TEX
+    _AUDIT_CURRENT_TEX = ""
+    _AUDIT_RECORDS.clear()
+
+
+def record_audit_rect(
+    box: tuple[int, int, int, int],
+    text: str,
+    ink_margins: tuple[int, int, int, int] | None = None,
+    *,
+    is_plate: bool = False,
+) -> None:
+    if not _AUDIT_CURRENT_TEX:
+        return
+    _AUDIT_RECORDS.setdefault(_AUDIT_CURRENT_TEX, []).append({
+        "box": box,
+        "text": text,
+        "margins": ink_margins,
+        "is_plate": is_plate,
+    })
+
+
+def _measure_ink_margins(im: Image.Image, thresh: int = 16) -> tuple[int, int, int, int]:
+    arr = np.array(im)
+    ys, xs = np.where(arr[:, :, 3] > thresh)
+    if len(xs) == 0:
+        return (im.width // 2, im.height // 2, im.width // 2, im.height // 2)
+    return (
+        int(xs.min()),
+        int(ys.min()),
+        int(im.width - 1 - xs.max()),
+        int(im.height - 1 - ys.max()),
+    )
+
+
+def run_uv_build_gate() -> list[str]:
+    """Fail if any two patched boxes overlap or rendered ink sits too close to its UV border."""
+    issues: list[str] = []
+    for tex, recs in sorted(_AUDIT_RECORDS.items()):
+        # 1. Pairwise overlap check
+        for i in range(len(recs)):
+            ax0, ay0, ax1, ay1 = recs[i]["box"]
+            for j in range(i + 1, len(recs)):
+                bx0, by0, bx1, by1 = recs[j]["box"]
+                ix = min(ax1, bx1) - max(ax0, bx0)
+                iy = min(ay1, by1) - max(ay0, by0)
+                if ix > 0 and iy > 0:
+                    issues.append(
+                        f"OVERLAP [{tex}]: {recs[i]['text']!r}{recs[i]['box']} x "
+                        f"{recs[j]['text']!r}{recs[j]['box']} ({ix}x{iy}px)"
+                    )
+        # 2. Inner margin check (skip full-opaque plates where alpha is solid fill)
+        for r in recs:
+            if r["is_plate"] or r["margins"] is None:
+                continue
+            bx0, by0, bx1, by1 = r["box"]
+            bw, bh = bx1 - bx0, by1 - by0
+            req = 2 if min(bw, bh) < 38 else 3
+            ml, mt, mr, mb = r["margins"]
+            if min(ml, mt, mr, mb) < req:
+                issues.append(
+                    f"MARGIN [{tex}]: {r['text']!r}{r['box']} margins=(L{ml},T{mt},R{mr},B{mb}) < {req}px"
+                )
+    return issues
+
+
 def render_fitted_label(
     text: str,
     box_w: int,
@@ -292,33 +370,41 @@ def render_fitted_label(
     vertical: bool = False,
     align: str = "center",
     max_font_px: int = 96,
-    pad: int = 3,
+    pad: int = 4,
     accent_first: tuple[int, int, int, int] | None = None,
+    ssaa: int = 2,
 ) -> Image.Image:
     """Render high-contrast text fitted strictly inside (box_w, box_h) on transparent RGBA.
 
-    v1.1.2 global rules: safe inner padding >= SAFE_PAD_MIN px on every side (auto shrink-to-fit),
-    and light glyphs always get a dark stroke >= MIN_STROKE_PX so they read on bright buttons.
+    Uses 2x supersampling (SSAA) with LANCZOS downsampling for crisp, anti-aliased strokes
+    and strict 1:1 aspect ratio. Light glyphs always receive a dark stroke >= MIN_STROKE_PX.
     """
     out_w, out_h = max(4, box_w), max(4, box_h)
-    pad = max(pad, min(SAFE_PAD_MIN, max(1, min(out_w, out_h) // 8)))
+    pad = max(pad, 3 if min(out_w, out_h) < 38 else SAFE_PAD_MIN)
+    # Keep pad sane on tiny boxes so text remains legible
+    pad = min(pad, max(2, min(out_w, out_h) // 6))
     is_light = (fill[0] + fill[1] + fill[2]) / 3 >= 150
     min_sw = MIN_STROKE_PX if is_light else 1
-    target_w = max(8, (out_h if vertical else out_w) - pad * 2)
-    target_h = max(8, (out_w if vertical else out_h) - pad * 2)
+
+    scale = max(1, int(ssaa))
+    sw_w = out_w * scale
+    sw_h = out_h * scale
+    spad = pad * scale
+    target_w = max(8, (sw_h if vertical else sw_w) - spad * 2)
+    target_h = max(8, (sw_w if vertical else sw_h) - spad * 2)
 
     lines = text.split("\n")
-    lo, hi, best = 6, min(max_font_px, max(12, target_h)), 6
+    lo, hi, best = 6 * scale, min(max_font_px * scale, max(12 * scale, target_h)), 6 * scale
     tmp = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
     tdraw = ImageDraw.Draw(tmp)
     best_font = ImageFont.truetype(str(font_path), best)
-    best_sw = max(min_sw, int(round(best * stroke_ratio)))
+    best_sw = max(min_sw * scale, int(round(best * stroke_ratio)))
 
     while lo <= hi:
         mid = (lo + hi) // 2
         font = ImageFont.truetype(str(font_path), mid)
-        sw = max(min_sw, int(round(mid * stroke_ratio)))
-        extra = int(glow_radius) + 3 if glow_color else 0
+        sw = max(min_sw * scale, int(round(mid * stroke_ratio)))
+        extra = int((glow_radius + 2.0) * scale) if glow_color else 0
         line_widths = []
         total_h = 0
         for idx_l, ln in enumerate(lines):
@@ -326,7 +412,7 @@ def render_fitted_label(
             line_widths.append(bbox[2] - bbox[0])
             total_h += bbox[3] - bbox[1]
             if idx_l > 0:
-                total_h += max(2, mid // 6)
+                total_h += max(2 * scale, mid // 6)
         max_lw = max(line_widths) if line_widths else 0
         if max_lw + extra * 2 <= target_w and total_h + extra * 2 <= target_h:
             best = mid
@@ -336,15 +422,15 @@ def render_fitted_label(
         else:
             hi = mid - 1
 
-    work_w = target_w + pad * 2
-    work_h = target_h + pad * 2
+    work_w = target_w + spad * 2
+    work_h = target_h + spad * 2
     canvas = Image.new("RGBA", (work_w, work_h), (0, 0, 0, 0))
     extra_glow = Image.new("RGBA", (work_w, work_h), (0, 0, 0, 0))
     draw = ImageDraw.Draw(canvas)
     gdraw = ImageDraw.Draw(extra_glow)
 
     line_metrics = []
-    gap = max(2, best // 6)
+    gap = max(2 * scale, best // 6)
     total_h = 0
     for idx_l, ln in enumerate(lines):
         bb = draw.textbbox((0, 0), ln, font=best_font, stroke_width=best_sw)
@@ -355,9 +441,9 @@ def render_fitted_label(
     cy = (work_h - total_h) // 2
     for ln, bb, lw, lh in line_metrics:
         if align == "left":
-            cx = pad - bb[0]
+            cx = spad - bb[0]
         elif align == "right":
-            cx = work_w - pad - lw - bb[0]
+            cx = work_w - spad - lw - bb[0]
         else:
             cx = (work_w - lw) // 2 - bb[0]
         ty = cy - bb[1]
@@ -367,7 +453,7 @@ def render_fitted_label(
                 ln,
                 font=best_font,
                 fill=glow_color,
-                stroke_width=best_sw + 3,
+                stroke_width=best_sw + 2 * scale,
                 stroke_fill=glow_color,
             )
         if accent_first is not None and len(ln) > 1:
@@ -380,23 +466,24 @@ def render_fitted_label(
         cy += lh + gap
 
     if glow_color is not None and glow_radius > 0:
-        blurred_glow = extra_glow.filter(ImageFilter.GaussianBlur(glow_radius))
+        blurred_glow = extra_glow.filter(ImageFilter.GaussianBlur(glow_radius * scale))
         blurred_glow.alpha_composite(canvas)
         canvas = blurred_glow
 
     if blur_radius > 0:
-        canvas = canvas.filter(ImageFilter.GaussianBlur(blur_radius))
+        canvas = canvas.filter(ImageFilter.GaussianBlur(blur_radius * scale))
 
     if vertical:
         canvas = canvas.transpose(Image.Transpose.ROTATE_270)
     if canvas.size != (out_w, out_h):
         canvas = canvas.resize((out_w, out_h), Image.Resampling.LANCZOS)
-    # Hard guard: nothing may bleed into the outer 1px ring (prevents BC3 sampling into neighbour sprites)
+    # Hard guard: clear outer ring so BC3 never bleeds into neighbour sprites
+    ring = 2 if min(out_w, out_h) >= 38 else 1
     arr = np.array(canvas)
-    arr[:1, :, 3] = 0
-    arr[-1:, :, 3] = 0
-    arr[:, :1, 3] = 0
-    arr[:, -1:, 3] = 0
+    arr[:ring, :, 3] = 0
+    arr[-ring:, :, 3] = 0
+    arr[:, :ring, 3] = 0
+    arr[:, -ring:, 3] = 0
     return Image.fromarray(arr, "RGBA")
 
 
@@ -410,6 +497,8 @@ def patch_box(canvas: Image.Image, box: tuple[int, int, int, int], text: str, **
     if "vertical" not in kwargs:
         kwargs["vertical"] = bh > bw * 1.35
     lbl = render_fitted_label(text, bw, bh, **kwargs)
+    margins = _measure_ink_margins(lbl, thresh=16)
+    record_audit_rect(box, text, margins, is_plate=False)
     canvas.alpha_composite(lbl, (x0, y0))
 
 
@@ -506,10 +595,12 @@ def cmd_build_all(args) -> int:
 
     game_rom = ROOT / "game" / "CUSA01159" / "nativePS4" / "rom"
     arc_rels = ["game_common.arc"] + sorted(f"ui/{p.name}" for p in (game_rom / "ui").glob("*.arc"))
-    # Per-character result nameplate archives (1P sr_name_pl on Win/Total Result & cp_name_pl/id_name in ui/pl/plNNN.arc)
+    # Per-character result nameplate archives (1P sr_name_pl on Win/Total Result, cp_name_pl/id_name in ui/pl/plNNN.arc,
+    # and pl/plNNN/plNNN_def.arc which caches 1P cp_name_pl_NNN before plNNN.arc loads!)
     arc_rels += sorted(p.relative_to(game_rom).as_posix() for p in (game_rom / "ui" / "pl").glob("pl*/pl*_rt.arc"))
     arc_rels += sorted(p.relative_to(game_rom).as_posix() for p in (game_rom / "ui" / "pl").glob("pl*/pl[0-9][0-9][0-9].arc"))
     arc_rels += sorted(p.relative_to(game_rom).as_posix() for p in (game_rom / "pl").glob("pl[0-9][0-9][0-9]/pl[0-9][0-9][0-9].arc"))
+    arc_rels += sorted(p.relative_to(game_rom).as_posix() for p in (game_rom / "pl").glob("pl[0-9][0-9][0-9]/pl[0-9][0-9][0-9]_def.arc"))
 
     static_builders = {
         "title_000_ID_HQ_ps4": pat.build_title_000,
@@ -545,6 +636,10 @@ def cmd_build_all(args) -> int:
         "result_000_ID_HQ_ps4": pat.build_result_000,
         "result_002_ID_HQ_ps4": pat.build_result_002,
         "result_010_ID_HQ_ps4": pat.build_result_010,
+        "seiryoku_000_ID_HQ_ps4": pat.build_seiryoku_000,
+        "seiryoku_004_ID_HQ_ps4": pat.build_seiryoku_004,
+        "seiryoku_005_ID_HQ_ps4": pat.build_seiryoku_005,
+        "otazunemono_000_ID_HQ_ps4": pat.build_otazunemono_000,
     }
 
     nameplate_patterns = [
@@ -552,9 +647,11 @@ def cmd_build_all(args) -> int:
         ("charasele_01", re.compile(r"^ui\\tex\\jpn\\charasele_01\\charasele_01_(\d{2})_ID_HQ_ps4$", re.I), pat.build_charasele_01),
         ("gallery_name_pl", re.compile(r"^ui\\tex\\jpn\\gallery_name_pl\\gallery_name_pl_(\d{3})_ID_HQ_ps4$", re.I), pat.build_gallery_name_pl),
         ("coin_name", re.compile(r"^ui\\tex\\jpn\\coin_name\\coins_name_(\d{3})_ID_HQ_ps4$", re.I), pat.build_coins_name),
+        ("id_name_officer", re.compile(r"^ui\\tex\\jpn\\id_name\\id_name_(1\d{2})_ID_HQ_ps4$", re.I), pat.build_id_name_officer),
         ("id_name", re.compile(r"^ui\\tex\\jpn\\id_name\\id_name_(\d{3})_ID_HQ_ps4$", re.I), pat.build_id_name),
         ("sr_name_pl", re.compile(r"^ui\\tex\\jpn\\sr_name_pl\\sr_name_pl_(\d{3})_ID_HQ_ps4$", re.I), pat.build_sr_name_pl),
         ("nenpyo_name_pl", re.compile(r"^ui\\tex\\jpn\\nenpyo_name_pl\\nenpyo_name_pl_(\d{3})_ID_HQ_ps4$", re.I), pat.build_nenpyo_name_pl),
+        ("waza", re.compile(r"^ui\\tex\\jpn\\waza\\waza_(\d{3})_ID_HQ_ps4$", re.I), pat.build_waza),
     ]
 
     unique_jobs: dict[str, tuple[str, bytes, object]] = {}
@@ -574,7 +671,12 @@ def cmd_build_all(args) -> int:
                     m = rx.match(e.name)
                     if m:
                         cid = int(m.group(1))
-                        if cid in CHARACTER_NAMES:
+                        ok = (
+                            (gkey == "id_name_officer" and cid in pat.OFFICER_NAMES)
+                            or (gkey == "waza" and cid in pat.WAZA_NAMES)
+                            or (gkey not in ("id_name_officer", "waza") and cid in CHARACTER_NAMES)
+                        )
+                        if ok:
                             group_key = gkey
                             matched_fn = lambda im, c=cid, f=nfn: f(im, c)
                         break
@@ -585,14 +687,28 @@ def cmd_build_all(args) -> int:
 
     print(f"Matched {len(unique_jobs)} unique TEX assets across {len(arc_targets)} ARCs.")
 
+    reset_audit()
     edited_cache: dict[str, tuple[Image.Image, bytes, str]] = {}
     for ename, (gkey, orig_blob, fn) in unique_jobs.items():
         orig_im, info = tex_blob_to_rgba(orig_blob)
         if info["format_byte"] != 0x2A or info["mip_count"] != 1:
             print(f"SKIP non-0x2A/mip!=1: {ename} fmt={hex(info['format_byte'])} mip={info['mip_count']}")
             continue
+        set_audit_tex(ename)
         edited_im = fn(orig_im)
         edited_cache[ename] = (edited_im, orig_blob, gkey)
+
+    gate_issues = run_uv_build_gate()
+    if gate_issues:
+        print(f"[FAIL] UV Build Gate found {len(gate_issues)} issue(s):")
+        for iss in gate_issues[:40]:
+            print("  " + iss)
+        if len(gate_issues) > 40:
+            print(f"  ... and {len(gate_issues) - 40} more.")
+        if not getattr(args, "no_gate_fail", False):
+            return 2
+    else:
+        print(f"[PASS] UV Build Gate: 0 overlaps, 0 margin violations across {len(_AUDIT_RECORDS)} textures.")
 
     if args.preview_dir:
         out_prev = Path(args.preview_dir)
@@ -828,7 +944,7 @@ def apply_payload(
     arc_gmd_map: dict[str, dict[str, list[str]]] = {}
     if dict_ui.is_file():
         d_ui = json.loads(dict_ui.read_text(encoding="utf-8"))
-        for item in d_ui.get("files", []):
+        for item in d_ui.get("gmds", d_ui.get("files", [])):
             gmd_path = item["gmd_path"]
             strings = []
             changed = False
@@ -957,29 +1073,42 @@ def apply_payload(
                     continue
                 _, cnt = struct.unpack_from("<HH", hdr, 4)
                 toc = f.read(cnt * 80)
-                if any(struct.unpack_from("<I", toc, i * 80 + 64)[0] == GMD_TYPE_HASH for i in range(cnt)):
+                has_match = False
+                for i in range(cnt):
+                    th = struct.unpack_from("<I", toc, i * 80 + 64)[0]
+                    if th == GMD_TYPE_HASH:
+                        has_match = True
+                        break
+                    if th == TEX_TYPE_HASH:
+                        nm = toc[i * 80 : i * 80 + 64].split(b"\x00", 1)[0].decode("ascii", errors="ignore")
+                        if nm in tex_by_name:
+                            has_match = True
+                            break
+                if has_match:
                     st_arcs.append(ap.relative_to(game_rom).as_posix())
 
         def _patch_st_one(rel: str) -> int:
             arc = ArcV7.load(game_rom / rel)
             arc_chg = False
             for e in list(arc.entries):
-                if e.type_hash != GMD_TYPE_HASH:
-                    continue
-                gmd = GmdV2.parse(arc.get_decompressed(e))
-                new_s = []
-                g_chg = False
-                for s in gmd.strings:
-                    t = _translate_text_with_map(s, st_body_map)
-                    if t is not None and t != s:
-                        new_s.append(t)
-                        g_chg = True
-                    else:
-                        new_s.append(s)
-                if g_chg:
-                    gmd.strings = new_s
-                    arc.replace_entry_bytes(e.name, gmd.to_bytes(preserve_header_sec_sz=False))
-                    arc_chg = True
+                if e.type_hash == GMD_TYPE_HASH:
+                    gmd = GmdV2.parse(arc.get_decompressed(e))
+                    new_s = []
+                    g_chg = False
+                    for s in gmd.strings:
+                        t = _translate_text_with_map(s, st_body_map)
+                        if t is not None and t != s:
+                            new_s.append(t)
+                            g_chg = True
+                        else:
+                            new_s.append(s)
+                    if g_chg:
+                        gmd.strings = new_s
+                        arc.replace_entry_bytes(e.name, gmd.to_bytes(preserve_header_sec_sz=False))
+                        arc_chg = True
+                elif e.type_hash == TEX_TYPE_HASH and e.name in tex_by_name:
+                    if arc.replace_entry_bytes(e.name, tex_by_name[e.name]):
+                        arc_chg = True
             if arc_chg:
                 dst = _safe_dst(rel)
                 if dst.exists() or dst.is_symlink():

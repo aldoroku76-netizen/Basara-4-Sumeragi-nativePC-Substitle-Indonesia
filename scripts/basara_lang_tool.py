@@ -1139,43 +1139,78 @@ def cmd_audit_cjk(args) -> int:
 
 
 def cmd_audit_blank_vreq(args) -> int:
-    """Audit st_id.json for blank <VREQ> segments, forbidden non-ASCII, or tag/newline drift."""
-    d = json.loads(Path(args.st_dict).read_text(encoding="utf-8"))
-    items = d.get("items", [])
-    blank_vreq = 0
-    non_ascii = 0
-    tag_mismatch = 0
-    samples: list[str] = []
+    """Audit st_id.json (and optionally pl_id.json / dictionary_id.json) for blank <VREQ>, non-ASCII, CJK, overflow."""
+    def _audit_flat(path: Path, max_lim: int, label: str) -> int:
+        d = json.loads(path.read_text(encoding="utf-8"))
+        items = d.get("items", [])
+        blank_vreq = non_ascii = tag_mismatch = cjk = over_lim = max_vis = 0
+        samples: list[str] = []
+        for it in items:
+            s = it["source"]
+            t = it.get("target", "")
+            if FMT_AND_TAG_RE.findall(t) != FMT_AND_TAG_RE.findall(s):
+                tag_mismatch += 1
+                if len(samples) < 5:
+                    samples.append(f"TAG: {s[:45]!r} -> {t[:45]!r}")
+            segs = re.split(r"(<VREQ\s+[^>]+>)", t)
+            for idx in range(1, len(segs), 2):
+                after = segs[idx + 1] if idx + 1 < len(segs) else ""
+                if not after.strip():
+                    blank_vreq += 1
+                    if len(samples) < 8:
+                        samples.append(f"BLANK_VREQ: {t[:60]!r}")
+                    break
+            if any(ord(ch) > 127 for ch in t):
+                non_ascii += 1
+            if CJK_RE.search(t):
+                cjk += 1
+            mv = max((_visible_len(ln) for ln in t.replace("\r\n", "\n").split("\n")), default=0)
+            max_vis = max(max_vis, mv)
+            if mv > max_lim:
+                over_lim += 1
+        print(f"=== Audit {label} ({path.name}) ===")
+        print(f"  Items={len(items):,} | max_vis={max_vis} (limit {max_lim}) | over_limit={over_lim}")
+        print(f"  blank_vreq={blank_vreq} | tag_mismatch={tag_mismatch} | non_ascii={non_ascii} | cjk={cjk}")
+        for sm in samples:
+            print(" ", sm)
+        return 1 if (blank_vreq or tag_mismatch or non_ascii or cjk or over_lim) else 0
 
-    for it in items:
-        s = it["source"]
-        t = it.get("target", "")
-        if FMT_AND_TAG_RE.findall(t) != FMT_AND_TAG_RE.findall(s):
-            tag_mismatch += 1
-            if len(samples) < 5:
-                samples.append(f"TAG: {s[:45]!r} -> {t[:45]!r}")
-        segs = re.split(r"(<VREQ\s+[^>]+>)", t)
-        for idx in range(1, len(segs), 2):
-            after = segs[idx + 1] if idx + 1 < len(segs) else ""
-            if not after.strip():
-                blank_vreq += 1
-                if len(samples) < 8:
-                    samples.append(f"BLANK_VREQ: {t[:60]!r}")
-                break
-        if any(ord(ch) > 127 for ch in t):
-            non_ascii += 1
-            if len(samples) < 10:
-                bad = [ch for ch in t if ord(ch) > 127][:4]
-                samples.append(f"NON_ASCII {bad}: {t[:50]!r}")
+    def _audit_ui(path: Path, max_lim: int) -> int:
+        d = json.loads(path.read_text(encoding="utf-8"))
+        gmds = d.get("gmds", [])
+        total = blank_vreq = non_ascii = cjk = over_lim = max_vis = 0
+        for g in gmds:
+            for r in g.get("strings", []):
+                t = r.get("target", "")
+                if not isinstance(t, str) or not t.strip():
+                    continue
+                total += 1
+                segs = re.split(r"(<VREQ\s+[^>]+>)", t)
+                for idx in range(1, len(segs), 2):
+                    if not (segs[idx + 1] if idx + 1 < len(segs) else "").strip():
+                        blank_vreq += 1
+                        break
+                if any(ord(ch) > 127 for ch in t):
+                    non_ascii += 1
+                if CJK_RE.search(t):
+                    cjk += 1
+                mv = max((_visible_len(ln) for ln in t.replace("\r\n", "\n").split("\n")), default=0)
+                max_vis = max(max_vis, mv)
+                if mv > max_lim:
+                    over_lim += 1
+        print(f"=== Audit UI ({path.name}) ===")
+        print(f"  Items={total:,} ({len(gmds)} GMDs) | max_vis={max_vis} (limit {max_lim}) | over_limit={over_lim}")
+        print(f"  blank_vreq={blank_vreq} | non_ascii={non_ascii} | cjk={cjk}")
+        return 1 if (blank_vreq or non_ascii or cjk or over_lim) else 0
 
-    print("=== Blank-VREQ & ASCII Audit ===")
-    print(f"  Items checked   : {len(items):,}")
-    print(f"  Blank <VREQ>    : {blank_vreq}")
-    print(f"  Tag mismatches  : {tag_mismatch}")
-    print(f"  Non-ASCII items : {non_ascii}")
-    for sm in samples:
-        print(" ", sm)
-    return 1 if (blank_vreq or tag_mismatch or non_ascii) else 0
+    rc = 0
+    if args.st_dict:
+        rc |= _audit_flat(Path(args.st_dict), 38, "ST")
+    if getattr(args, "pl_dict", None):
+        rc |= _audit_flat(Path(args.pl_dict), 48, "PL")
+    if getattr(args, "ui_dict", None):
+        rc |= _audit_ui(Path(args.ui_dict), 48)
+    return rc
 
 
 def main():
@@ -1237,6 +1272,8 @@ def main():
 
     p_abv = sub.add_parser("audit-blank-vreq")
     p_abv.add_argument("--st-dict", required=True)
+    p_abv.add_argument("--pl-dict", default=None)
+    p_abv.add_argument("--ui-dict", default=None)
     p_abv.set_defaults(func=cmd_audit_blank_vreq)
 
     args = p.parse_args()

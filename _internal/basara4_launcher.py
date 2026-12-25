@@ -5570,11 +5570,6 @@ class Launcher(tk.Tk):
 
         res = self.cfg.get("resolution", "native")
 
-        if self.game_lang == "id" and self._needs_id_patch():
-            self._deiconify()
-            if not self._run_id_patch_modal(game, include_st=False):
-                return
-
         avail_mb = check_commit_limit_mb()
 
         if res in ("1440p", "1800p", "4K"):
