@@ -2109,11 +2109,12 @@ def load_asset_transparent(path, target_size, bg_slice=None):
     tw, th = int(target_size[0]), int(target_size[1])
 
     if "logo" in name:
-        r, g, b = im.split()
+        im_rgb = im.convert("RGB")
+        r, g, b = im_rgb.split()
         max_c = ImageChops.lighter(ImageChops.lighter(r, g), b)
         thresh = max_c.point(lambda val: 255 if val > 15 else 0)
         bbox = thresh.getbbox()
-        crop = im.crop(bbox) if bbox else im
+        crop = im_rgb.crop(bbox) if bbox else im_rgb
 
         rc, gc, bc = crop.split()
         max_crop = ImageChops.lighter(ImageChops.lighter(rc, gc), bc)
@@ -2169,7 +2170,7 @@ def get_pill_slice(is_primary):
     pills_path = find_asset_file("btn_pills.jpeg", "btn_pills.png", "btn_pills.jpg")
     if pills_path and pills_path.is_file():
         try:
-            im = Image.open(pills_path)
+            im = Image.open(pills_path).convert("RGB")
             _PILL_TOP_CROP = im.crop((1250, 80, 2894, 427))
             _PILL_BOT_CROP = im.crop((1086, 512 + 76, 3041, 512 + 444))
             return _PILL_TOP_CROP if is_primary else _PILL_BOT_CROP
@@ -3139,7 +3140,7 @@ def compose_full_window_bg(win_w, win_h):
         if logo_path.suffix.lower() == ".png":
             l_rgba = Image.open(logo_path).convert("RGBA")
         else:
-            l_im = Image.open(logo_path)
+            l_im = Image.open(logo_path).convert("RGB")
             rc, gc, bc = l_im.split()[:3]
             max_c = ImageChops.lighter(ImageChops.lighter(rc, gc), bc)
             lut = [0 if i < 18 else (min(255, int((i - 18) * 1.25))) for i in range(256)]
@@ -3448,7 +3449,7 @@ class CanvasButton:
             if not asset_path.is_file():
                 asset_path = ROOT / "assets" / "btn_play_en.png"
             if asset_path.is_file():
-                raw_im = Image.open(asset_path)
+                raw_im = Image.open(asset_path).convert("RGBA")
                 # Automatically lock aspect ratio to prevent squishing / gepeng
                 natural_aspect = raw_im.width / float(raw_im.height)
                 self.h = int(round(self.w / natural_aspect))

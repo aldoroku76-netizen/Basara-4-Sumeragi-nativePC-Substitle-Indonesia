@@ -17,9 +17,12 @@ from pathlib import Path
 
 try:
     import numpy as np
-    from PIL import Image, ImageDraw, ImageFilter, ImageFont
 except ImportError:
     np = None  # type: ignore[assignment]
+
+try:
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont
+except ImportError:
     Image = ImageDraw = ImageFilter = ImageFont = None  # type: ignore[assignment]
 
 ROOT = Path(__file__).resolve().parent.parent
