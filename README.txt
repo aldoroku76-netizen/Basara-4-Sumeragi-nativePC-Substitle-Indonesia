@@ -1,8 +1,33 @@
-Basara 4 PC - by Timotius (v1.2.0)
+Basara 4 PC - by Timotius (v1.3.0)
 ==================================
 Sengoku Basara 4 Sumeragi (PS4, CUSA01159) running natively on Windows x64.
 Free software, GNU GPL v2 or later. Credits: NOTICE.md. No game files are included.
-GitHub: https://github.com/aldoroku76-netizen/Basara-4-Sumeragi-ver.Masamune-nativePC-
+GitHub: https://github.com/aldoroku76-netizen/Basara-4-Sumeragi-nativePC-Substitle-Indonesia
+
+What's new in v1.3.0
+  - Indonesian Cutscene / Movie Subtitle Builder (5th VFS --mount):
+    * Scanned all 153 nativePS4\movie\*.mp4 files via WinRT OCR into compact
+      mods\lang_id\movie_subs_id.json (107.5 KB, 129 subtitled movies, 1,023 cues / 1,003 unique).
+    * GPU-accelerated FFmpeg apply (h264_nvenc / h264_amf / h264_qsv / libx264 fallback) masks
+      burned-in English hardsubs cleanly and renders crisp Georgia serif Indonesian subtitles;
+      unsubtitled MP4s (24) are NTFS-hardlinked (0 bytes changed in game\).
+    * Mounted automatically as the 5th VFS --mount (/app0/nativePS4/movie) in Indonesia (ID) mode;
+      accessible via 1-click "Build Cutscene Subtitles (Movie)" button in Credits & License.
+  - 40/40 Playable Character Romaji Skills & Max 3-Line Descriptions:
+    * Standardized all 40 playable characters (waza_000..041) to authentic Japanese Romaji skill
+      names (Date Masamune preserves crisp English titles) + Indonesian battle mottos.
+    * Rewrote all 320 msg_skill_list_jpn entries to <= 3 lines / <= 52 visible chars
+      (skill_over3=0), fixing top clipping in the Skill List.
+  - Zero Black-Spot & Zero UV-Clipping UI Polish (377 Unique TEX / 1,182 ARC Injections):
+    * Hard UV Build Gate passes 0 overlaps, 0 margin violations, 0 black spots (tex_payload.zip
+      = 9.39 MB across 173 ARCs). Fixed settei_001/003/006 (48 px pitch, Aktif/Lepas), setup_002
+      (blue parchment blend, no black boxes), setup_007, mode_018 (R2 Ganti), and cp_name_pl.
+    * audit-blank-vreq clean on all 3 dictionaries: st_id.json (25,163), pl_id.json (2,731),
+      dictionary_id.json (6,285 / 30 GMDs, skill_over3=0) — 0 errors, 0 CJK, 0 non-ASCII.
+  - Ultra-Compact Release Package (< 105 MB, 0 .arc / 0 .mp4 game files):
+    * Lightweight native WinExe shim Sengoku Basara 4.exe (229 KB, 7 HD icon frames, VersionInfo
+      1.3.0.0) launches Basara4Launcher.exe (5.91 MB); runtime assets/ optimized 20.02 MB ->
+      2.63 MB (full native resolution preserved); dev/test modules pruned from _internal\.
 
 What's new in v1.2.0
   - 100% Battle Dialogue Dictionary (rom/st/) & Bubble Word-Wrapper:
@@ -127,4 +152,4 @@ In-game shortcuts
 Reporting problems
   Tick "Tracer" in the launcher, start the game, press F11 if you see a visual bug, then close the
   game and click "Report (F11)". Attach the generated user\reports\basara4-report-*.zip to GitHub
-  Issues: https://github.com/aldoroku76-netizen/Basara-4-Sumeragi-ver.Masamune-nativePC-/issues
+  Issues: https://github.com/aldoroku76-netizen/Basara-4-Sumeragi-nativePC-Substitle-Indonesia/issues

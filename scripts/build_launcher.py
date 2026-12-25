@@ -130,7 +130,7 @@ def rebuild_pyinstaller_exe(orig_exe_path, pyc_path, out_exe_path):
 
 
 def update_pe_icon(exe_path, ico_path):
-    """Inject multi-resolution icon directly into PE header without disturbing PyInstaller overlay."""
+    """Inject multi-resolution icon directly into PE header without disturbing any overlay."""
     kernel32 = ctypes.windll.kernel32
     exe_path = Path(exe_path).resolve()
     ico_path = Path(ico_path).resolve()
@@ -138,12 +138,18 @@ def update_pe_icon(exe_path, ico_path):
     full_data = exe_path.read_bytes()
     magic = b"MEI\x0c\x0b\n\x0b\x0e"
     c_idx = full_data.rfind(magic)
-    if c_idx == -1:
-        return
-    _, orig_archive_len, orig_toc_offset, orig_toc_len, pyvers, pylib = struct.unpack("!8sIIii64s", full_data[c_idx:c_idx + 88])
-    archive_start = (c_idx + 88) - orig_archive_len
-    pe_data = full_data[:archive_start]
-    overlay_data = full_data[archive_start:]
+    if c_idx != -1:
+        _, orig_archive_len, orig_toc_offset, orig_toc_len, pyvers, pylib = struct.unpack("!8sIIii64s", full_data[c_idx:c_idx + 88])
+        archive_start = (c_idx + 88) - orig_archive_len
+        pe_data = full_data[:archive_start]
+        overlay_data = full_data[archive_start:]
+    else:
+        import pefile as _pef
+        _p = _pef.PE(data=full_data, fast_load=True)
+        _ov = _p.get_overlay_data_start_offset()
+        _p.close()
+        pe_data = full_data[:_ov] if _ov else full_data
+        overlay_data = full_data[_ov:] if _ov else b""
 
     temp_pe = ROOT / "scratch" / "temp_pe.exe"
     temp_pe.parent.mkdir(parents=True, exist_ok=True)
@@ -248,12 +254,12 @@ def build_vs_version_info(original_filename: str) -> bytes:
     strings = [
         ("CompanyName", "Timotius"),
         ("FileDescription", "Sengoku Basara 4 Sumeragi Native PC Launcher (ver. Masamune)"),
-        ("FileVersion", "1.2.0.0"),
+        ("FileVersion", "1.3.0.0"),
         ("InternalName", "Basara4Launcher"),
         ("LegalCopyright", "Copyright (c) 2026 Timotius. Licensed under GPL-2.0-or-later."),
         ("OriginalFilename", original_filename),
         ("ProductName", "Sengoku Basara 4 Sumeragi Native PC Port (ver. Masamune)"),
-        ("ProductVersion", "1.2.0.0"),
+        ("ProductVersion", "1.3.0.0"),
     ]
     st_children = b"".join(
         _vs_pad(_vs_node(k, v.encode("utf-16-le") + b"\x00\x00", 1)) for k, v in strings
@@ -265,8 +271,8 @@ def build_vs_version_info(original_filename: str) -> bytes:
     ffi = struct.pack(
         "<13I",
         0xFEEF04BD, 0x00010000,
-        (1 << 16) | 2, (0 << 16) | 0,
-        (1 << 16) | 2, (0 << 16) | 0,
+        (1 << 16) | 3, (0 << 16) | 0,
+        (1 << 16) | 3, (0 << 16) | 0,
         0x3F, 0x0, 0x40004, 0x1, 0x0, 0x0, 0x0,
     )
     return _vs_node("VS_VERSION_INFO", ffi, 0, sfi_node + vfi_node)
@@ -308,23 +314,46 @@ def update_pe_version_info(exe_path, original_filename):
 
     exe_path.write_bytes(temp_pe.read_bytes() + overlay_data)
     temp_pe.unlink(missing_ok=True)
-    print(f"[+] Embedded PE VersionInfo 1.2.0.0 into {exe_path.name}")
+    print(f"[+] Embedded PE VersionInfo 1.3.0.0 into {exe_path.name}")
+
+
+def build_native_shim(out_exe_path: Path) -> bool:
+    """Compile ultra-lightweight Win32 launcher shim for Sengoku Basara 4.exe (~230 KB vs 6.2 MB)."""
+    import subprocess
+    shim_cs = ROOT / "launcher" / "shim_launcher.cs"
+    csc = Path(r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe")
+    if csc.is_file() and shim_cs.is_file():
+        ico = ROOT / "basara4.ico"
+        cmd = [str(csc), "/nologo", "/target:winexe", "/optimize+", f"/out:{out_exe_path}"]
+        if ico.is_file():
+            cmd.append(f"/win32icon:{ico}")
+        cmd.append(str(shim_cs))
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        if r.returncode == 0 and out_exe_path.is_file():
+            print(f"[+] Built native Win32 shim {out_exe_path.name} ({out_exe_path.stat().st_size:,} bytes)")
+            return True
+        print(f"[WARN] csc shim build failed: {r.stdout} {r.stderr}")
+    return False
 
 
 def main():
     shutil.copy2(LAUNCHER_PY, ROOT / "_internal" / "basara4_launcher.py")
     compile_with_python312()
-    rebuild_pyinstaller_exe(ORIG_EXE, PYC_RAW, TARGET_EXE1)
-    # Also create Basara4Launcher.exe so both executable references work
+    # Full PyInstaller executable for Basara4Launcher.exe
     rebuild_pyinstaller_exe(ORIG_EXE, PYC_RAW, TARGET_EXE2)
-    
-    # Guarantee Yukimura icon is embedded in both binaries
+    # Ultra-lightweight native Win32 shim for Sengoku Basara 4.exe (already embeds 7-frame icon & VersionInfo 1.3.0.0)
+    shim_ok = build_native_shim(TARGET_EXE1)
+    if not shim_ok:
+        rebuild_pyinstaller_exe(ORIG_EXE, PYC_RAW, TARGET_EXE1)
+
     yukimura_ico = ROOT / "basara4.ico"
     if yukimura_ico.is_file():
-        update_pe_icon(TARGET_EXE1, yukimura_ico)
+        if not shim_ok:
+            update_pe_icon(TARGET_EXE1, yukimura_ico)
         update_pe_icon(TARGET_EXE2, yukimura_ico)
 
-    update_pe_version_info(TARGET_EXE1, TARGET_EXE1.name)
+    if not shim_ok:
+        update_pe_version_info(TARGET_EXE1, TARGET_EXE1.name)
     update_pe_version_info(TARGET_EXE2, TARGET_EXE2.name)
 
     # Clean temporary build artifacts

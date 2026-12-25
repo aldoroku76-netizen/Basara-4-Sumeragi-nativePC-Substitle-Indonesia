@@ -37,87 +37,17 @@ OFFICER_NAMES: dict[int, list[str]] = {
     122: ["Perwira Ashikaga"],
 }
 
-# Verified uniform 9-row (512x512, 56px per row) HUD skill textures (waza_NNN_ID_HQ_ps4)
-# Rows: 0,1,2 = active skills | 3 = banner tagline | 4,5,6,7,8 = remaining skills
-WAZA_NAMES: dict[int, list[str]] = {
-    0: [
-        "WAR DANCE",
-        "HELL DRAGON",
-        "TESTAMENT",
-        "Hancurkan musuh dengan Enam Cakar!",
-        "PHANTOM DIVE",
-        "DEATH FANG",
-        "JET-X",
-        "MAGNUM STEP",
-        "CRAZY STORM",
-    ],
-    1: [
-        "Gurenkyaku",
-        "Nekketsu Daifunka",
-        "Koen",
-        "Bakar medan laga dengan tombak kembar!",
-        "Daisharin",
-        "Hibashiri",
-        "Rekka",
-        "Ohoraku",
-        "Senryo Hanabi",
-    ],
-    2: [
-        "Zanmetsu",
-        "Kyoko",
-        "Zanshu",
-        "Tebas cepat demi membalas dendam!",
-        "Battogiri",
-        "Danzai",
-        "Gokoku",
-        "Zankai",
-        "Ukkutsu",
-    ],
-    3: [
-        "Aoi no Kiwami",
-        "Taishin Banjaku",
-        "Kizuna Ichigan",
-        "Hancurkan musuh dengan kekuatan ikatan!",
-        "Konshin Ichigeki",
-        "Tendozuki",
-        "Koga Genten",
-        "Yoganwari",
-        "Kochi no Ranbu",
-    ],
-    4: [
-        "Sodan: Kawasemi",
-        "Setsudan: Kaitsuburi",
-        "Endan: Yatagarasu",
-        "Kuasai perang dengan ragam senjata api!",
-        "Tengeki",
-        "Shodan: Kurotsugumi",
-        "Sodan: Joubitaki",
-        "Kadan: Hirenjaku",
-        "Rendan: Sankouchou",
-    ],
-    5: [
-        "Wazawai Tenjite",
-        "Utsusemi",
-        "Yakubara",
-        "Giling musuh dengan bola besi berat!",
-        "Hakai no Tsuchi",
-        "Unmei no Wa",
-        "Fugai",
-        "Danzai no Kusari",
-        "Metsu no Hi",
-    ],
-    6: [
-        "Toromeku Ichidai",
-        "Koi no Kakehashi",
-        "Mugen no Tsuki",
-        "Guncang medan laga dengan jurus cinta!",
-        "Koitsuzuri",
-        "Hitomebore",
-        "Yumeutsutsu",
-        "Oshioki",
-        "Koi no Kakurenbo",
-    ],
-}
+# All 40 playable character HUD skill textures (waza_000..041, uniform 9-row 512x512)
+# Official Japanese Romaji skill names + concise Indonesian battle motto on row 3.
+def _load_waza_names() -> dict[int, list[str]]:
+    import json
+    from pathlib import Path
+    p = Path(__file__).resolve().parent / "waza_names_40.json"
+    raw = json.loads(p.read_text(encoding="utf-8"))
+    return {int(k): v for k, v in raw.items()}
+
+
+WAZA_NAMES: dict[int, list[str]] = _load_waza_names()
 
 
 def _clear_full(im: Image.Image) -> Image.Image:
@@ -192,11 +122,11 @@ def build_cp_name_pl(orig: Image.Image, cid: int) -> Image.Image:
     """Horizontal nameplate centered at cx=160 inside x=[0..320] (Game UV crop)."""
     out = _clear_full(orig)
     names = CHARACTER_NAMES[cid]
-    # Right edge pulled in 4px (centre shifts ~2px left) so long names clear the weapon icon
+    # Right edge pulled left (300 -> 292) so long names clear weapon-tier Kanji icons cleanly
     row_boxes = [
-        (60, 8, 300, 56),
-        (60, 64, 300, 120),
-        (60, 126, 300, 184),
+        (56, 8, 292, 56),
+        (56, 64, 292, 120),
+        (56, 126, 292, 184),
     ]
     for idx, name in enumerate(names[: len(row_boxes)]):
         patch_box(
@@ -279,22 +209,42 @@ def build_id_name_officer(orig: Image.Image, cid: int) -> Image.Image:
     return out
 
 
+def _paint_soft_motto_strip(canvas: Image.Image, box: tuple[int, int, int, int], text: str) -> None:
+    """Paint a soft feathered dark translucent strip (matching original waza motto glow) + crisp text."""
+    x0, y0, x1, y1 = box
+    bw, bh = x1 - x0, y1 - y0
+    # Clear box to transparent first
+    arr = np.array(canvas)
+    arr[y0:y1, x0:x1] = 0
+    canvas.paste(Image.fromarray(arr, "RGBA"))
+    # Create feathered vertical alpha gradient matching original motto ribbon (zero harsh black box)
+    y_norm = np.linspace(-1.0, 1.0, bh, dtype=np.float32)[:, None]
+    v_alpha = np.clip(1.0 - (y_norm ** 2), 0.0, 1.0) ** 0.7
+    x_norm = np.linspace(-1.0, 1.0, bw, dtype=np.float32)[None, :]
+    h_alpha = np.clip(1.0 - np.maximum(0.0, np.abs(x_norm) - 0.78) / 0.22, 0.0, 1.0)
+    mask = (v_alpha * h_alpha * 195.0).astype(np.uint8)
+    strip = np.zeros((bh, bw, 4), dtype=np.uint8)
+    strip[:, :, 3] = mask
+    canvas.alpha_composite(Image.fromarray(strip, "RGBA"), (x0, y0))
+    lbl = render_fitted_label(
+        text, bw, bh,
+        font_path=FONT_SERIF, fill=(255, 255, 255, 255),
+        stroke_fill=(8, 10, 16, 255), stroke_ratio=0.10,
+        align="center", pad=4,
+    )
+    record_audit_rect(box, text, None, is_plate=True)
+    canvas.alpha_composite(lbl, (x0, y0))
+
+
 def build_waza(orig: Image.Image, cid: int) -> Image.Image:
-    """Uniform 9-row (512x512) HUD battle skill list texture (waza_NNN_ID_HQ_ps4)."""
+    """Uniform 9-row (512x512) HUD battle skill list texture (waza_000..041)."""
     names = WAZA_NAMES[cid]
     if cid == 0:
-        # Preserve original crisp English skill rows on Date Masamune; replace only row 3 tagline
+        # Preserve original crisp English skill rows on Date Masamune; replace only row 3 motto
         out = orig.copy()
-        out = _fill_plate_patch(
-            out, (8, 174, 504, 218), (0, 0), names[3],
-            solid_rgba=(0, 0, 0, 255),
-            font_path=FONT_SERIF, fill=(255, 255, 255, 255),
-            stroke_fill=(8, 10, 16, 255), stroke_ratio=0.09,
-            align="center", pad=4,
-        )
+        _paint_soft_motto_strip(out, (4, 172, 508, 220), names[3])
         return out
     out = _clear_full(orig)
-    # Exact uniform 56px row spacing measured from pl004 waza_004_ID_HQ_ps4
     row_ranges = [
         (4, 52), (60, 108), (116, 164),
         (172, 220),
@@ -304,18 +254,12 @@ def build_waza(orig: Image.Image, cid: int) -> Image.Image:
         if idx >= len(names):
             break
         if idx == 3:
-            out = _fill_plate_patch(
-                out, (8, y0, 504, y1), (0, 0), names[idx],
-                solid_rgba=(0, 0, 0, 255),
-                font_path=FONT_SERIF, fill=(255, 255, 255, 255),
-                stroke_fill=(8, 10, 16, 255), stroke_ratio=0.09,
-                align="center", pad=4,
-            )
+            _paint_soft_motto_strip(out, (4, y0, 508, y1), names[idx])
         else:
             patch_box(
                 out, (12, y0, 496, y1), names[idx],
-                font_path=FONT_SERIF, fill=(235, 238, 245, 255),
-                stroke_fill=(8, 10, 16, 255), stroke_ratio=0.09,
+                font_path=FONT_SERIF, fill=(238, 240, 246, 255),
+                stroke_fill=(8, 10, 16, 255), stroke_ratio=0.10,
                 vertical=False, align="left", pad=4,
             )
     return out
@@ -944,15 +888,16 @@ def build_mode_014(orig: Image.Image) -> Image.Image:
 
 
 def build_mode_018(orig: Image.Image) -> Image.Image:
-    out = _clear_rects(orig, [(0, 442, 236, 512)])
+    """R2 Switch Character label aligned to exact original ink (8..149, 447..479), transparent BG."""
+    out = _clear_rects(orig, [(0, 440, 236, 512)])
     patch_box(
         out,
-        (8, 448, 160, 504),
+        (6, 442, 168, 486),
         "Ganti",
         font_path=FONT_SERIF,
-        fill=(245, 245, 248, 255),
+        fill=(248, 248, 252, 255),
         stroke_fill=(8, 10, 16, 255),
-        stroke_ratio=0.09,
+        stroke_ratio=0.12,
         vertical=False,
         align="left",
         pad=4,
@@ -1031,23 +976,30 @@ def build_setup_002(orig: Image.Image) -> Image.Image:
         vertical=False,
         pad=3,
     )
-    out = _fill_plate_patch(out, (194, 226, 488, 284), (34, 240), "Ganti Saat Tempur",
-                            exact_sample=True, font_path=FONT_SANS, fill=(255, 226, 120, 255),
-                            stroke_fill=(12, 16, 24, 255), stroke_ratio=0.09, pad=3)
-    # Wipe the stray vertical 'I' sliver right of the Basara Art plate
-    out = _clear_rects(out, [(396, 280, 412, 330)])
-    out = _fill_plate_patch(out, (194, 282, 396, 326), (0, 0), "Basara Art",
-                            solid_rgba=(18, 22, 30, 235), font_path=FONT_SANS, fill=(255, 255, 255, 255),
-                            stroke_fill=(8, 10, 16, 255), stroke_ratio=0.09, pad=3)
-    out = _fill_plate_patch(out, (92, 378, 248, 430), (0, 0), "Basara Art",
-                            solid_rgba=(18, 22, 30, 235), font_path=FONT_SANS, fill=(255, 255, 255, 255),
-                            stroke_fill=(8, 10, 16, 255), stroke_ratio=0.09, pad=3)
-    out = _fill_plate_patch(out, (320, 378, 486, 430), (0, 0), "Basara Art",
-                            solid_rgba=(18, 22, 30, 235), font_path=FONT_SANS, fill=(255, 255, 255, 255),
-                            stroke_fill=(8, 10, 16, 255), stroke_ratio=0.09, pad=3)
-    out = _fill_plate_patch(out, (70, 444, 446, 496), (34, 240), "*Saat tombol default",
-                            exact_sample=True, font_path=FONT_SANS, fill=(245, 245, 248, 255),
-                            stroke_fill=(12, 16, 24, 255), stroke_ratio=0.09, pad=3)
+    def _blend_blue_panel(img: Image.Image, box: tuple[int, int, int, int], text: str, fg: tuple[int, int, int, int]) -> None:
+        # Seamlessly fill erased Kanji area using row-wise clean blue parchment median (0 black spots!)
+        x0, y0, x1, y1 = box
+        arr = np.array(img)
+        clean_strip = arr[y0:y1, 34:54]  # clean blue parchment column left of text
+        row_med = np.median(clean_strip, axis=1).astype(np.uint8)
+        for ry in range(y1 - y0):
+            arr[y0 + ry, x0:x1] = row_med[ry]
+        img.paste(Image.fromarray(arr, "RGBA"))
+        lbl = render_fitted_label(
+            text, x1 - x0, y1 - y0,
+            font_path=FONT_SANS, fill=fg,
+            stroke_fill=(8, 12, 20, 255), stroke_ratio=0.12,
+            vertical=False, align="center", pad=4,
+        )
+        record_audit_rect(box, text, None, is_plate=True)
+        img.alpha_composite(lbl, (x0, y0))
+
+    # Seamlessly cover the stray vertical 'I' sliver right of the Basara Art label using blue parchment fill
+    _blend_blue_panel(out, (194, 226, 488, 282), "Ganti Saat Tempur", (255, 232, 130, 255))
+    _blend_blue_panel(out, (194, 284, 412, 326), "Basara Art", (255, 255, 255, 255))
+    _blend_blue_panel(out, (94, 380, 248, 428), "Basara Art", (255, 255, 255, 255))
+    _blend_blue_panel(out, (322, 380, 484, 428), "Basara Art", (255, 255, 255, 255))
+    _blend_blue_panel(out, (70, 444, 446, 494), "*Saat tombol default", (248, 248, 252, 255))
     return out
 
 
@@ -1055,9 +1007,9 @@ def build_setup_007(orig: Image.Image) -> Image.Image:
     out = _clear_rects(orig, [
         (0, 0, 320, 294),
         (160, 224, 306, 294),
-        (760, 64, 892, 174),
+        (760, 64, 898, 174),
         (728, 200, 892, 314),
-        (896, 0, 1024, 260),
+        (898, 0, 1024, 260),
         (392, 432, 594, 496),
     ])
     items = [
@@ -1104,7 +1056,7 @@ def build_setup_007(orig: Image.Image) -> Image.Image:
         ((524, 134, 634, 180), (534, 156), "Didapat", (255, 255, 255, 255), (10, 12, 18, 255)),
         ((296, 322, 404, 364), (300, 340), "Semua", (20, 22, 26, 255), (245, 245, 245, 180)),
         ((422, 322, 530, 364), (428, 340), "Senjata", (20, 22, 26, 255), (245, 245, 245, 180)),
-        ((548, 322, 656, 364), (554, 340), "Penguat", (20, 22, 26, 255), (245, 245, 245, 180)),
+        ((548, 322, 654, 364), (554, 340), "Penguat", (20, 22, 26, 255), (245, 245, 245, 180)),
         ((296, 382, 404, 424), (300, 400), "Kartu", (20, 22, 26, 255), (245, 245, 245, 180)),
         ((422, 382, 530, 424), (428, 400), "BGM", (20, 22, 26, 255), (245, 245, 245, 180)),
         ((548, 382, 656, 424), (554, 400), "Dialog", (20, 22, 26, 255), (245, 245, 245, 180)),
@@ -1334,15 +1286,16 @@ def build_setup_015(orig: Image.Image) -> Image.Image:
 
 
 def build_settei_001(orig: Image.Image) -> Image.Image:
-    out = _clear_rects(orig, [(40, 0, 450, 322), (508, 0, 1024, 322)])
+    """Exact y-runs from original settei_001 (prevents Atur Tombol bleeding into Pengaturan glow)."""
+    out = _clear_rects(orig, [(40, 0, 460, 320), (508, 0, 1024, 320)])
     gold_glow = (255, 200, 75, 200)
     norm = [
-        ((56, 2, 444, 56), "Pengaturan"),
-        ((56, 60, 444, 120), "Kontroler"),
-        ((56, 124, 444, 184), "Pintasan"),
-        ((56, 188, 444, 244), "Atur Tombol"),
-        ((514, 190, 758, 248), "Panduan"),
-        ((514, 256, 758, 316), "Pengaturan"),
+        ((52, 4, 446, 52), "Pengaturan"),
+        ((52, 59, 446, 109), "Kontroler"),
+        ((52, 115, 446, 165), "Pintasan"),
+        ((52, 170, 446, 220), "Atur Tombol"),
+        ((514, 190, 758, 242), "Panduan"),
+        ((514, 252, 758, 310), "Pengaturan"),
     ]
     for box, txt in norm:
         patch_box(
@@ -1352,14 +1305,14 @@ def build_settei_001(orig: Image.Image) -> Image.Image:
             font_path=FONT_SERIF,
             fill=(255, 255, 255, 255),
             stroke_fill=(8, 10, 16, 255),
-            stroke_ratio=0.09,
+            stroke_ratio=0.10,
             vertical=False,
-            pad=3,
+            pad=4,
         )
     glows = [
-        ((56, 250, 444, 318), "Pengaturan"),
-        ((514, 2, 1018, 86), "Kontroler"),
-        ((514, 98, 1018, 184), "Pintasan"),
+        ((52, 228, 446, 308), "Pengaturan"),
+        ((514, 4, 1018, 86), "Kontroler"),
+        ((514, 96, 1018, 180), "Pintasan"),
     ]
     for box, txt in glows:
         patch_box(
@@ -1369,9 +1322,9 @@ def build_settei_001(orig: Image.Image) -> Image.Image:
             font_path=FONT_SERIF,
             fill=(255, 255, 255, 255),
             stroke_fill=(12, 10, 8, 255),
-            stroke_ratio=0.08,
+            stroke_ratio=0.09,
             glow_color=gold_glow,
-            glow_radius=4.0,
+            glow_radius=3.5,
             vertical=False,
             pad=4,
         )
@@ -1379,61 +1332,60 @@ def build_settei_001(orig: Image.Image) -> Image.Image:
 
 
 def build_settei_003(orig: Image.Image) -> Image.Image:
-    # Exact row spans across 10 rows (clear completely, preserving ON/OFF top right & L1+X+R button icons)
+    """Exact 48px row pitch across all 10 rows (fixes row drift, pill overlap, ON/OFF dots, Auto Lock-On)."""
+    # Preserve L1 + X + R icons (x=586..776, y=288..336) and hollow button pill (x=780..1024, y=432..512)
     out = _clear_rects(orig, [
-        (0, 0, 780, 304),
-        (0, 304, 592, 512),
-        (586, 320, 1024, 444),
-        (780, 96, 1024, 350),
+        (0, 0, 586, 480),
+        (586, 192, 780, 288),
+        (586, 336, 780, 480),
+        (780, 0, 1024, 432),
     ])
-    # Exact y centers for rows 0..9 observed in settei_003_grid.png (y pitch ~49px)
-    rows = [
-        (0, 46), (48, 94), (96, 144), (146, 194), (196, 244),
-        (246, 296), (298, 348), (350, 396), (398, 444), (446, 502),
-    ]
     left_labels = [
         "Volume BGM", "Volume SFX", "Volume Suara", "Tampilkan Bar HP", "Lewati Panduan",
         "Kamera Atas/Bawah", "Kamera Kiri/Kanan", "Kamera Tangkis", "Tombol Tangkis", "Auto Lock-On",
     ]
-    for (y0, y1), txt in zip(rows, left_labels):
+    for r, txt in enumerate(left_labels):
+        y0, y1 = r * 48 + 3, r * 48 + 45
         patch_box(
             out,
-            (4, y0, 338, y1),
+            (6, y0, 338, y1),
             txt,
             font_path=FONT_SANS,
-            fill=(245, 245, 248, 255),
+            fill=(248, 248, 252, 255),
             stroke_fill=(8, 10, 16, 255),
-            stroke_ratio=0.09,
+            stroke_ratio=0.10,
             vertical=False,
             align="left",
-            pad=2,
+            pad=3,
         )
     mid_exact = [
-        ((352, 0, 570, 46), "Serangan Biasa"),
-        ((352, 48, 570, 94), "Skill Khas 1"),
-        ((352, 96, 570, 144), "Basara Attack"),
-        ((352, 146, 570, 194), "Lompat"),
-        ((352, 196, 468, 244), "Tangkis"),
-        ((474, 196, 650, 244), "Skill Khas 2"),
-        ((352, 246, 504, 296), "Perintah Rekan"),
-        ((508, 246, 668, 296), "Ganti Rekan"),
-        ((674, 246, 770, 296), "Aksi"),
-        ((352, 298, 570, 348), "Basara Art"),
-        ((352, 350, 668, 396), "Basara Art Berikut"),
-        ((674, 350, 830, 396), "Perintah"),
-        ((834, 350, 1018, 396), "Ganti Rekan"),
-        ((352, 398, 668, 444), "Basara Art Sebelum"),
-        ((674, 398, 840, 444), "Sengoku Drive"),
-        ((844, 398, 1018, 444), "Aktifkan"),
-        ((352, 446, 474, 502), "Kosong"),
-        ((478, 446, 680, 502), "Kamera Skill"),
+        ((352, 3, 570, 45), "Serangan Biasa"),
+        ((352, 51, 570, 93), "Skill Khas 1"),
+        ((352, 99, 570, 141), "Basara Attack"),
+        ((352, 147, 570, 189), "Lompat"),
+        ((352, 195, 468, 237), "Tangkis"),
+        ((474, 195, 650, 237), "Skill Khas 2"),
+        ((352, 243, 504, 285), "Perintah Rekan"),
+        ((508, 243, 668, 285), "Ganti Rekan"),
+        ((674, 243, 774, 285), "Aksi"),
+        ((352, 291, 570, 333), "Basara Art"),
+        ((352, 339, 668, 381), "Basara Berikut"),
+        ((674, 339, 828, 381), "Perintah"),
+        ((834, 339, 1018, 381), "Ganti Rekan"),
+        ((352, 387, 668, 429), "Basara Sebelum"),
+        ((674, 387, 840, 429), "Sengoku Drive"),
+        ((844, 387, 1018, 429), "Aktif"),
+        ((352, 435, 474, 477), "Kosong"),
+        ((478, 435, 680, 477), "Kamera Skill"),
     ]
     right_exact = [
-        ((790, 114, 1018, 162), "Mulai Ke-2"),
-        ((790, 166, 1018, 214), "Normal"),
-        ((790, 218, 1018, 264), "Terbalik"),
-        ((790, 268, 1018, 314), "Prioritas Tangkis"),
-        ((790, 318, 1018, 364), "Prioritas Hindar"),
+        ((840, 3, 984, 45), "ON"),
+        ((840, 51, 984, 93), "OFF"),
+        ((790, 99, 1018, 141), "Mulai Ke-2"),
+        ((790, 147, 1018, 189), "Normal"),
+        ((790, 195, 1018, 237), "Terbalik"),
+        ((790, 243, 1018, 285), "Prioritas Tangkis"),
+        ((790, 291, 1018, 333), "Prioritas Hindar"),
     ]
     for box, txt in mid_exact + right_exact:
         patch_box(
@@ -1441,13 +1393,32 @@ def build_settei_003(orig: Image.Image) -> Image.Image:
             box,
             txt,
             font_path=FONT_SANS,
-            fill=(245, 245, 248, 255),
+            fill=(248, 248, 252, 255),
             stroke_fill=(8, 10, 16, 255),
-            stroke_ratio=0.09,
+            stroke_ratio=0.10,
             vertical=False,
-            align="left" if box[0] < 780 else "center",
-            pad=2,
+            align="left" if box[0] < 670 else "center",
+            pad=3,
         )
+    return out
+
+
+def build_settei_006(orig: Image.Image) -> Image.Image:
+    """Shortcut screen blue badge '設定中' ('Aktif') and 'はずす' ('Lepas') button."""
+    out = _clear_rects(orig, [(622, 210, 782, 260)])
+    # Preserve blue arrow frame left of x=670; paint interior of 設定中 pill cleanly
+    out = _fill_plate_patch(
+        out, (670, 164, 794, 202), (674, 182), "Aktif",
+        exact_sample=True, font_path=FONT_SANS,
+        fill=(255, 255, 255, 255), stroke_fill=(8, 16, 28, 255),
+        stroke_ratio=0.11, pad=3,
+    )
+    patch_box(
+        out, (626, 212, 778, 256), "Lepas",
+        font_path=FONT_SERIF, fill=(255, 255, 255, 255),
+        stroke_fill=(8, 10, 16, 255), stroke_ratio=0.12,
+        vertical=False, align="center", pad=4,
+    )
     return out
 
 

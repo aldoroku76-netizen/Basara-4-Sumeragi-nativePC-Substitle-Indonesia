@@ -88,13 +88,13 @@ WINDOW_ICON = USER / "window_icon.bmp"
 
 CORE = BIN / "basara4-core.exe"
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 
 BRAND = "Basara 4 PC"
 
 AUTHOR = "Timotius"
 
-GITHUB_REPO = "aldoroku76-netizen/Basara-4-Sumeragi-ver.Masamune-nativePC-"
+GITHUB_REPO = "aldoroku76-netizen/Basara-4-Sumeragi-nativePC-Substitle-Indonesia"
 BUG_REPORT_URL = f"https://github.com/{GITHUB_REPO}/issues"
 
 CRIMSON_HEADER = "#D32F2F"        # Official Basara 4 Crimson Red accent
@@ -5504,12 +5504,13 @@ class Launcher(tk.Tk):
                 log_debug(f"VFS sync warning for {item.name}: {e}")
 
     def _sync_language_assets(self, game_dir=None):
-        """Return exact up-to-4 VFS --mount overrides for active game language mode (Original JP or Indonesia ID)."""
+        """Return up-to-5 VFS --mount overrides for active game language mode (Original JP or Indonesia ID)."""
         if self.game_lang != "id":
             log_launch("Game language mode: Original (JP) [no language VFS mount]")
             return [], ""
 
         mod_rom = MODS / "lang_id" / "nativePS4" / "rom"
+        mod_movie = MODS / "lang_id" / "nativePS4" / "movie"
         mod_common = mod_rom / "game_common.arc"
         mod_ui = mod_rom / "ui"
         if not (mod_common.is_file() and mod_ui.is_dir()):
@@ -5530,6 +5531,10 @@ class Launcher(tk.Tk):
                 if game_rom and (game_rom / sub).is_dir():
                     self._ensure_mod_vfs_tree(game_rom / sub, mod_sub)
                 mount_args += ["--mount", f"/app0/nativePS4/rom/{sub}={mod_sub.resolve()}"]
+
+        # 5th mount: Indonesian cutscene/movie subtitles when built locally under mods/lang_id/nativePS4/movie/
+        if mod_movie.is_dir() and any(mod_movie.glob("*.mp4")):
+            mount_args += ["--mount", f"/app0/nativePS4/movie={mod_movie.resolve()}"]
 
         log_launch(f"Game language mode: Indonesia (ID) | mounts_count={len(mount_args)//2} | mounts={mount_args}")
         return mount_args, ""
@@ -7890,16 +7895,16 @@ class Launcher(tk.Tk):
         self._apply_window_icon(win)
         apply_dark_titlebar(win)
         win.configure(bg="#070E20")
-        win.geometry("740x520")
-        win.minsize(640, 420)
+        win.geometry("760x560")
+        win.minsize(680, 460)
         win.transient(self)
 
-        top_bar = tk.Frame(win, bg="#070E20", padx=10, pady=10)
+        top_bar = tk.Frame(win, bg="#070E20", padx=10, pady=8)
         top_bar.pack(fill="x", padx=10, pady=(10, 0))
         lic_summary = "GPL-2.0-or-later — Copyright (c) 2026 Timotius"
-        tk.Label(top_bar, text=f"Sengoku Basara 4 PC ({lic_summary})", bg="#070E20", fg="#FF4242", font=("Segoe UI Bold", 10)).pack(side="left", padx=(0, 10))
+        tk.Label(top_bar, text=f"Sengoku Basara 4 PC v{VERSION} ({lic_summary})", bg="#070E20", fg="#FF4242", font=("Segoe UI Bold", 10)).pack(side="left", padx=(0, 10))
 
-        btn_top_canvas = tk.Canvas(top_bar, width=480, height=32, bg="#070E20", bd=0, highlightthickness=0)
+        btn_top_canvas = tk.Canvas(top_bar, width=310, height=32, bg="#070E20", bd=0, highlightthickness=0)
         btn_top_canvas.pack(side="right")
         CanvasButton(btn_top_canvas, 78, 16, 150, 28, text="GitHub Repository",
                      command=lambda: webbrowser.open(f"https://github.com/{GITHUB_REPO}"), is_primary=True, lang=self.lang)
@@ -7916,10 +7921,17 @@ class Launcher(tk.Tk):
                     box.insert("1.0", lic_path.read_text(encoding="utf-8", errors="replace"))
                     box.config(state="disabled")
 
-        CanvasButton(btn_top_canvas, 238, 16, 140, 28, text=lic_btn_lbl,
+        CanvasButton(btn_top_canvas, 236, 16, 138, 28, text=lic_btn_lbl,
                      command=_open_license, is_primary=False, lang=self.lang)
 
-        st_btn_lbl = "Subtitle Battle" if self.lang == "id" else "Build Battle Subs"
+        # Localization Builder Utility Bar (Battle Subs + Cutscene Movie Subs)
+        util_bar = tk.Frame(win, bg="#070E20", padx=10, pady=4)
+        util_bar.pack(fill="x", padx=10)
+        util_canvas = tk.Canvas(util_bar, width=720, height=34, bg="#070E20", bd=0, highlightthickness=0)
+        util_canvas.pack(side="left")
+
+        st_btn_lbl = "Build Subtitle Battle (rom/st)" if self.lang == "id" else "Build Battle Subtitles (rom/st)"
+        mv_btn_lbl = "Build Subtitle Cutscene (Movie)" if self.lang == "id" else "Build Cutscene Subtitles (Movie)"
 
         def _build_st():
             game_p = Path(self.cfg["game"]) if self.cfg.get("game") else None
@@ -7934,8 +7946,17 @@ class Launcher(tk.Tk):
                 )
                 messagebox.showinfo(st_btn_lbl, ok_msg, parent=win)
 
-        CanvasButton(btn_top_canvas, 396, 16, 150, 28, text=st_btn_lbl,
+        def _build_movies():
+            game_p = Path(self.cfg["game"]) if self.cfg.get("game") else None
+            if not game_p or not (game_p / "eboot.bin").is_file():
+                messagebox.showerror(self.t("err_cannot_start"), self.t("err_choose_game"), parent=win)
+                return
+            self._run_movie_sub_modal(game_p, parent=win)
+
+        CanvasButton(util_canvas, 132, 17, 250, 28, text=st_btn_lbl,
                      command=_build_st, is_primary=False, lang=self.lang)
+        CanvasButton(util_canvas, 404, 17, 258, 28, text=mv_btn_lbl,
+                     command=_build_movies, is_primary=True, lang=self.lang)
 
         box_frame = tk.Frame(win, bg="#070E20")
         box_frame.pack(fill="both", expand=True, padx=10, pady=10)
@@ -7950,6 +7971,67 @@ class Launcher(tk.Tk):
         box.insert("1.0", text)
         box.config(state="disabled")
         apply_dark_titlebar(win)
+
+    def _run_movie_sub_modal(self, game_dir, parent=None):
+        """Build Indonesian cutscene/movie subtitles via scripts/basara_movie_sub_tool.py in a worker thread."""
+        is_id = (self.lang == "id")
+        title = "Membangun Subtitle Cutscene (Movie)..." if is_id else "Building Cutscene Subtitles (Movie)..."
+        win = tk.Toplevel(parent or self)
+        win.title(title)
+        self._apply_window_icon(win)
+        apply_dark_titlebar(win)
+        win.configure(bg=ROOT_BG)
+        win.geometry("520x195")
+        win.resizable(False, False)
+        win.transient(parent or self)
+        win.grab_set()
+
+        status_var = tk.StringVar(value="Memulai FFmpeg..." if is_id else "Starting FFmpeg...")
+        pct_var = tk.IntVar(value=0)
+        tk.Label(win, text=title, bg=ROOT_BG, fg="#F4F6FA", font=("Segoe UI Bold", 11)).pack(pady=(22, 6))
+        tk.Label(win, textvariable=status_var, bg=ROOT_BG, fg="#B8C4D9", font=("Segoe UI", 9)).pack(pady=(0, 12))
+        pb = ttk.Progressbar(win, orient="horizontal", length=440, mode="determinate", maximum=100, variable=pct_var)
+        pb.pack(pady=(0, 14))
+
+        state = {"done": False, "err": None, "stamp": None}
+
+        def _worker():
+            try:
+                scripts_dir = str(ROOT / "scripts")
+                if scripts_dir not in sys.path:
+                    sys.path.insert(0, scripts_dir)
+                import basara_movie_sub_tool as mst
+
+                def _cb(pct, msg):
+                    self.after(0, lambda p=pct, m=msg: (pct_var.set(p), status_var.set(m)))
+
+                state["stamp"] = mst.apply_movie_subtitles(Path(game_dir), MODS / "lang_id", progress_cb=_cb)
+            except Exception as e:
+                state["err"] = str(e)
+            finally:
+                state["done"] = True
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+        def _poll():
+            if not state["done"]:
+                win.after(150, _poll)
+                return
+            win.destroy()
+            if state["err"]:
+                messagebox.showerror(title, state["err"], parent=parent or self)
+            else:
+                st = state["stamp"] or {}
+                ok = (
+                    f"Subtitle cutscene siap! ({st.get('encoded_movies', 0)} di-encode via {st.get('encoder', '?')}, "
+                    f"{st.get('hardlinked_movies', 0)} hardlink)"
+                    if is_id
+                    else f"Cutscene subtitles ready! ({st.get('encoded_movies', 0)} encoded via {st.get('encoder', '?')}, "
+                    f"{st.get('hardlinked_movies', 0)} hardlinked)"
+                )
+                messagebox.showinfo(title, ok, parent=parent or self)
+
+        win.after(150, _poll)
 
     def _deiconify(self):
         self.deiconify()

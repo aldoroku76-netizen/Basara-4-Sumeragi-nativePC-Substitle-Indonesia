@@ -29,7 +29,7 @@ FONT_SANS = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / "segoeuib.t
 sys.path.insert(0, str(ROOT / "scripts"))
 from basara_lang_tool import ArcV7, GMD_TYPE_HASH, GmdV2, TEX_TYPE_HASH, _translate_text_with_map  # noqa: E402
 
-PATCH_VERSION = "1.2.0"
+PATCH_VERSION = "1.3.0"
 
 SAFE_PAD_MIN = 4
 MIN_STROKE_PX = 2
@@ -324,8 +324,14 @@ def _measure_ink_margins(im: Image.Image, thresh: int = 16) -> tuple[int, int, i
     )
 
 
+def _measure_corner_max_alpha(im: Image.Image) -> int:
+    arr = np.array(im)
+    corners = [arr[0, 0, 3], arr[0, -1, 3], arr[-1, 0, 3], arr[-1, -1, 3]]
+    return int(max(corners))
+
+
 def run_uv_build_gate() -> list[str]:
-    """Fail if any two patched boxes overlap or rendered ink sits too close to its UV border."""
+    """Fail if any patched boxes overlap, clip margin, or introduce illegal opaque black-spot corners."""
     issues: list[str] = []
     for tex, recs in sorted(_AUDIT_RECORDS.items()):
         # 1. Pairwise overlap check
@@ -340,7 +346,7 @@ def run_uv_build_gate() -> list[str]:
                         f"OVERLAP [{tex}]: {recs[i]['text']!r}{recs[i]['box']} x "
                         f"{recs[j]['text']!r}{recs[j]['box']} ({ix}x{iy}px)"
                     )
-        # 2. Inner margin check (skip full-opaque plates where alpha is solid fill)
+        # 2. Inner margin check & 3. Black-spot transparent-corner check
         for r in recs:
             if r["is_plate"] or r["margins"] is None:
                 continue
@@ -351,6 +357,10 @@ def run_uv_build_gate() -> list[str]:
             if min(ml, mt, mr, mb) < req:
                 issues.append(
                     f"MARGIN [{tex}]: {r['text']!r}{r['box']} margins=(L{ml},T{mt},R{mr},B{mb}) < {req}px"
+                )
+            if r.get("corner_a", 0) > 10:
+                issues.append(
+                    f"BLACK_SPOT [{tex}]: {r['text']!r}{r['box']} corner_alpha={r['corner_a']} > 10"
                 )
     return issues
 
@@ -498,7 +508,10 @@ def patch_box(canvas: Image.Image, box: tuple[int, int, int, int], text: str, **
         kwargs["vertical"] = bh > bw * 1.35
     lbl = render_fitted_label(text, bw, bh, **kwargs)
     margins = _measure_ink_margins(lbl, thresh=16)
+    corner_a = _measure_corner_max_alpha(lbl)
     record_audit_rect(box, text, margins, is_plate=False)
+    if _AUDIT_CURRENT_TEX and _AUDIT_RECORDS.get(_AUDIT_CURRENT_TEX):
+        _AUDIT_RECORDS[_AUDIT_CURRENT_TEX][-1]["corner_a"] = corner_a
     canvas.alpha_composite(lbl, (x0, y0))
 
 
@@ -629,6 +642,7 @@ def cmd_build_all(args) -> int:
         "settei_001_ID_HQ_ps4": pat.build_settei_001,
         "settei_003_ID_HQ_ps4": pat.build_settei_003,
         "settei_004_ID_HQ_ps4": pat.build_settei_004,
+        "settei_006_ID_HQ_ps4": pat.build_settei_006,
         "stageselect_001_ID_HQ_ps4": pat.build_stageselect_001,
         "coins_001_ID_HQ_ps4": pat.build_coins_001,
         "kassen_000_ID_HQ_ps4": pat.build_kassen_000,

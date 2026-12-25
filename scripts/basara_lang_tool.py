@@ -1178,8 +1178,9 @@ def cmd_audit_blank_vreq(args) -> int:
     def _audit_ui(path: Path, max_lim: int) -> int:
         d = json.loads(path.read_text(encoding="utf-8"))
         gmds = d.get("gmds", [])
-        total = blank_vreq = non_ascii = cjk = over_lim = max_vis = 0
+        total = blank_vreq = non_ascii = cjk = over_lim = max_vis = skill_over3 = 0
         for g in gmds:
+            is_skill = (g.get("gmd_path") == r"ui\msg\msg_skill_list_jpn")
             for r in g.get("strings", []):
                 t = r.get("target", "")
                 if not isinstance(t, str) or not t.strip():
@@ -1194,14 +1195,18 @@ def cmd_audit_blank_vreq(args) -> int:
                     non_ascii += 1
                 if CJK_RE.search(t):
                     cjk += 1
-                mv = max((_visible_len(ln) for ln in t.replace("\r\n", "\n").split("\n")), default=0)
+                lines = t.replace("\r\n", "\n").split("\n")
+                if is_skill and len(lines) > 3:
+                    skill_over3 += 1
+                mv = max((_visible_len(ln) for ln in lines), default=0)
                 max_vis = max(max_vis, mv)
-                if mv > max_lim:
+                lim = 52 if is_skill else max_lim
+                if mv > lim:
                     over_lim += 1
         print(f"=== Audit UI ({path.name}) ===")
-        print(f"  Items={total:,} ({len(gmds)} GMDs) | max_vis={max_vis} (limit {max_lim}) | over_limit={over_lim}")
+        print(f"  Items={total:,} ({len(gmds)} GMDs) | max_vis={max_vis} (limit {max_lim}/52) | over_limit={over_lim} | skill_over3={skill_over3}")
         print(f"  blank_vreq={blank_vreq} | non_ascii={non_ascii} | cjk={cjk}")
-        return 1 if (blank_vreq or non_ascii or cjk or over_lim) else 0
+        return 1 if (blank_vreq or non_ascii or cjk or over_lim or skill_over3) else 0
 
     rc = 0
     if args.st_dict:
