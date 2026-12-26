@@ -368,18 +368,23 @@ def build_coins_name(orig: Image.Image, cid: int) -> Image.Image:
 
 
 def build_id_name(orig: Image.Image, cid: int) -> Image.Image:
+    """Drama/Result speaker nameplate (id_name_NNN, 512x256).
+
+    Positioned in the upper band y=[18..158] so long Latin names (e.g. Date Masamune)
+    keep generous vertical clearance above the first line of result/drama dialogue.
+    """
     out = _clear_full(orig)
     accent = _sample_accent_color(orig)
     names = CHARACTER_NAMES[cid]
     patch_box(
         out,
-        (32, 32, 480, 224),
+        (32, 18, 480, 158),
         names[0],
         font_path=FONT_SERIF,
         fill=(245, 245, 248, 255),
         accent_first=accent,
         stroke_fill=(10, 12, 18, 255),
-        stroke_ratio=0.08,
+        stroke_ratio=0.09,
         vertical=False,
         align="center",
         pad=6,
@@ -387,13 +392,13 @@ def build_id_name(orig: Image.Image, cid: int) -> Image.Image:
     if orig.width >= 1024 and len(names) >= 3:
         patch_box(
             out,
-            (544, 32, 992, 224),
+            (544, 18, 992, 158),
             names[2],
             font_path=FONT_SERIF,
             fill=(245, 245, 248, 255),
             accent_first=accent,
             stroke_fill=(10, 12, 18, 255),
-            stroke_ratio=0.08,
+            stroke_ratio=0.09,
             vertical=False,
             align="center",
             pad=6,
@@ -876,17 +881,20 @@ def build_mode_009(orig: Image.Image) -> Image.Image:
     ]
     for box, txt in items:
         is_hdr = txt in ("Ganti Panglima", "Tukar Hadiah", "Kartu & BGM")
+        is_r2 = txt == "Ganti Panglima"
         patch_box(
             out,
             box,
             txt,
             font_path=FONT_SANS,
-            fill=(248, 248, 252, 255) if is_hdr else (245, 245, 248, 255),
-            stroke_fill=(6, 8, 14, 255) if is_hdr else (8, 10, 16, 255),
-            stroke_ratio=0.15 if is_hdr else 0.12,
+            fill=(255, 255, 255, 255) if is_r2 else ((248, 248, 252, 255) if is_hdr else (245, 245, 248, 255)),
+            stroke_fill=(4, 6, 12, 255) if is_r2 else ((6, 8, 14, 255) if is_hdr else (8, 10, 16, 255)),
+            stroke_ratio=0.18 if is_r2 else (0.15 if is_hdr else 0.12),
+            glow_color=(6, 8, 14, 210) if is_r2 else None,
+            glow_radius=3.5 if is_r2 else 0.0,
             drop_shadow=is_hdr,
-            shadow_offset=(1, 2),
-            shadow_blur=1.5,
+            shadow_offset=(2, 2) if is_r2 else (1, 2),
+            shadow_blur=2.0 if is_r2 else 1.5,
             vertical=False,
             pad=4,
         )
@@ -974,17 +982,20 @@ def build_mode_014(orig: Image.Image) -> Image.Image:
     ]
     for box, txt, col, mpx, pad_v in right_items:
         is_hdr = txt in ("Hadiah", "Kesulitan")
+        is_diff = txt == "Kesulitan"
         patch_box(
             out,
             box,
             txt,
             font_path=FONT_SANS,
-            fill=col,
-            stroke_fill=(6, 8, 14, 255) if is_hdr else (8, 10, 16, 255),
-            stroke_ratio=0.15 if is_hdr else 0.10,
+            fill=(255, 255, 255, 255) if is_diff else col,
+            stroke_fill=(4, 6, 12, 255) if is_diff else ((6, 8, 14, 255) if is_hdr else (8, 10, 16, 255)),
+            stroke_ratio=0.19 if is_diff else (0.15 if is_hdr else 0.10),
+            glow_color=(6, 8, 14, 230) if is_diff else None,
+            glow_radius=4.0 if is_diff else 0.0,
             drop_shadow=is_hdr,
-            shadow_offset=(1, 2),
-            shadow_blur=1.5,
+            shadow_offset=(2, 2) if is_diff else (1, 2),
+            shadow_blur=2.0 if is_diff else 1.5,
             max_font_px=mpx,
             vertical=False,
             pad=pad_v,
@@ -1000,9 +1011,12 @@ def build_mode_018(orig: Image.Image) -> Image.Image:
         (6, 442, 168, 486),
         "Ganti",
         font_path=FONT_SERIF,
-        fill=(250, 250, 254, 255),
-        stroke_fill=(10, 12, 18, 255),
-        stroke_ratio=0.07,
+        fill=(255, 255, 255, 255),
+        stroke_fill=(4, 6, 12, 255),
+        stroke_ratio=0.16,
+        drop_shadow=True,
+        shadow_offset=(2, 2),
+        shadow_blur=1.8,
         vertical=False,
         align="left",
         pad=4,
@@ -1991,20 +2005,29 @@ def build_seiryoku_000(orig: Image.Image) -> Image.Image:
     patch_box(out, (844, 226, 1020, 284), "Selesai", font_path=FONT_SERIF,
               fill=(255, 255, 255, 255), stroke_fill=(8, 10, 16, 255), stroke_ratio=0.11,
               vertical=False, pad=5)
-    # Left vertical event banners
+    # Left vertical event banners (mapped strictly to original JP .gui UV segments)
     patch_box(out, (8, 8, 92, 382), "Buronan Muncul!", font_path=FONT_SERIF,
               fill=(255, 240, 180, 255), stroke_fill=(10, 12, 18, 255), stroke_ratio=0.10,
               vertical=True, pad=6)
-    patch_box(out, (8, 392, 96, 760), "Babak Selesai", font_path=FONT_SERIF,
+    # Col 0 bottom: split around dynamic round number — top UV 第 (y=408..470) = "Babak", bottom UV 戦目終了 (y=484..696) = "Selesai"
+    patch_box(out, (8, 408, 92, 470), "Babak", font_path=FONT_SERIF,
+              fill=(255, 255, 255, 255), stroke_fill=(10, 12, 18, 255), stroke_ratio=0.10,
+              vertical=True, pad=4)
+    patch_box(out, (8, 484, 92, 696), "Selesai", font_path=FONT_SERIF,
               fill=(255, 255, 255, 255), stroke_fill=(10, 12, 18, 255), stroke_ratio=0.10,
               vertical=True, pad=6)
     patch_box(out, (108, 8, 182, 382), "Maju ke", font_path=FONT_SERIF,
               fill=(245, 245, 248, 255), stroke_fill=(10, 12, 18, 255), stroke_ratio=0.10,
               vertical=True, pad=6)
-    patch_box(out, (108, 392, 182, 760), "Perang Meluas!", font_path=FONT_SERIF,
+    # Col 1 bottom: generous top padding (y=444..730) so "Perang Meluas!" never touches castle name above
+    patch_box(out, (112, 444, 178, 730), "Perang Meluas!", font_path=FONT_SERIF,
               fill=(255, 220, 150, 255), stroke_fill=(10, 12, 18, 255), stroke_ratio=0.10,
               vertical=True, pad=6)
-    patch_box(out, (194, 8, 256, 382), "Kalahkan di", font_path=FONT_SERIF,
+    # Col 2 top: exact 2 JP UV segments — y=22..188 (を撃破) = "Kalah!", y=230..320 (にて) = "di"
+    patch_box(out, (202, 22, 264, 188), "Kalah!", font_path=FONT_SERIF,
+              fill=(245, 245, 248, 255), stroke_fill=(10, 12, 18, 255), stroke_ratio=0.10,
+              vertical=True, pad=5)
+    patch_box(out, (202, 230, 264, 320), "di", font_path=FONT_SERIF,
               fill=(245, 245, 248, 255), stroke_fill=(10, 12, 18, 255), stroke_ratio=0.10,
               vertical=True, pad=5)
     patch_box(out, (194, 392, 260, 558), "Pecah!", font_path=FONT_SERIF,

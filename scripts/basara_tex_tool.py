@@ -835,7 +835,7 @@ def cmd_build_all(args) -> int:
         arc = safe_load_arc(rel, prefer_mod=True)
         cnt = 0
         for ename in enames:
-            if ename in encoded_blobs and arc.replace_entry_bytes(ename, encoded_blobs[ename]):
+            if ename in encoded_blobs and arc.replace_entry_bytes(ename, encoded_blobs[ename], type_hash=TEX_TYPE_HASH):
                 cnt += 1
         dst = safe_write_arc(rel, arc)
         replaced_total += cnt
@@ -1082,13 +1082,30 @@ def apply_payload(
 
         # 1. UI/game_common GMD updates
         for gmd_path, new_strings in arc_gmd_map.get(rel, {}).items():
-            entry = next((e for e in arc.entries if e.name == gmd_path), None)
+            entry = next((e for e in arc.entries if e.name == gmd_path and e.type_hash == GMD_TYPE_HASH), None)
             if not entry:
                 continue
             gmd = GmdV2.parse(arc.get_decompressed(entry))
             if len(new_strings) == gmd.section_count:
-                gmd.strings = new_strings
-                arc.replace_entry_bytes(gmd_path, gmd.to_bytes(preserve_header_sec_sz=False))
+                patched_strings = list(new_strings)
+                # Align shifted msg_battle_prepare_jpn slots in battle_prepare.arc & pause.arc
+                if gmd_path == r"ui\msg\msg_battle_prepare_jpn" and rel in ("ui/battle_prepare.arc", "ui/pause.arc"):
+                    bp_slot_fixes = {
+                        1: "Kembali",
+                        11: "Ganti Panglima",
+                        12: "Tutup",
+                        13: "Ubah Tampilan",
+                        14: "Pilih Panglima",
+                        15: "Hentikan Suara",
+                        16: "Tidak dapat diperkuat lagi",
+                        17: "Putar Suara",
+                        18: "Hentikan Suara",
+                    }
+                    for sidx, sval in bp_slot_fixes.items():
+                        if sidx < len(patched_strings):
+                            patched_strings[sidx] = sval
+                gmd.strings = patched_strings
+                arc.replace_entry_bytes(gmd_path, gmd.to_bytes(preserve_header_sec_sz=False), type_hash=GMD_TYPE_HASH)
                 changed = True
 
         # 2. pl/ GMD updates
@@ -1108,13 +1125,13 @@ def apply_payload(
                         new_s.append(s)
                 if g_chg:
                     gmd.strings = new_s
-                    arc.replace_entry_bytes(e.name, gmd.to_bytes(preserve_header_sec_sz=False))
+                    arc.replace_entry_bytes(e.name, gmd.to_bytes(preserve_header_sec_sz=False), type_hash=GMD_TYPE_HASH)
                     changed = True
 
         # 3. Pre-compiled TEX v157 payload updates
         for ename in arc_tex_map.get(rel, []):
             blob = tex_by_name.get(ename)
-            if blob is not None and arc.replace_entry_bytes(ename, blob):
+            if blob is not None and arc.replace_entry_bytes(ename, blob, type_hash=TEX_TYPE_HASH):
                 changed = True
 
         if changed:
@@ -1190,10 +1207,10 @@ def apply_payload(
                             new_s.append(s)
                     if g_chg:
                         gmd.strings = new_s
-                        arc.replace_entry_bytes(e.name, gmd.to_bytes(preserve_header_sec_sz=False))
+                        arc.replace_entry_bytes(e.name, gmd.to_bytes(preserve_header_sec_sz=False), type_hash=GMD_TYPE_HASH)
                         arc_chg = True
                 elif e.type_hash == TEX_TYPE_HASH and e.name in tex_by_name:
-                    if arc.replace_entry_bytes(e.name, tex_by_name[e.name]):
+                    if arc.replace_entry_bytes(e.name, tex_by_name[e.name], type_hash=TEX_TYPE_HASH):
                         arc_chg = True
             if arc_chg:
                 dst = _safe_dst(rel)

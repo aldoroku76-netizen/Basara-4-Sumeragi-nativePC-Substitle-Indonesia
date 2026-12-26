@@ -5478,7 +5478,7 @@ class Launcher(tk.Tk):
 
             "gpu_id": self.cfg.get("gpu_index", -1),
 
-            "async_shaders": 1, "deferred_readback": 1, "stale_readback": 1, "frames_queued": 2})
+            "engine_fps": 60, "async_shaders": 0, "deferred_readback": 0, "stale_readback": 0, "frames_queued": 2})
 
 
 

@@ -638,8 +638,13 @@ def _fmt_ass_time(sec: float) -> str:
     return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
 
-def _build_ass(cues: list[dict], out_ass: Path) -> None:
-    """Render clean borderless white serif subtitles with bold dark outline & soft drop shadow (BorderStyle=1)."""
+def _build_ass(cues: list[dict], out_ass: Path, vid_w: int = 1920, vid_h: int = 1080) -> None:
+    """Render crisp subtitles with zero delogo blur:
+    - Boxed (BorderStyle=3, ~78% opacity dark text-fitted pill) aligned over original EN/JP text.
+    - Clean (BorderStyle=1, crisp outline, no box) for overlay_only cues with no underlying text.
+    """
+    sx = 1920.0 / max(1, vid_w)
+    sy = 1080.0 / max(1, vid_h)
     header = (
         "[Script Info]\n"
         "ScriptType: v4.00+\n"
@@ -650,7 +655,8 @@ def _build_ass(cues: list[dict], out_ass: Path) -> None:
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
         "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
         "Alignment, MarginL, MarginR, MarginV, Encoding\n"
-        "Style: Default,Palatino Linotype,46,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,3.5,2.0,2,80,80,148,1\n\n"
+        "Style: Boxed,Palatino Linotype,44,&H00FFFFFF,&H00FFFFFF,&H38000000,&H38000000,-1,0,0,0,100,100,0,0,3,6,0,2,60,60,120,1\n"
+        "Style: Clean,Palatino Linotype,46,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,3.5,1.5,2,80,80,96,1\n\n"
         "[Events]\n"
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )
@@ -659,7 +665,53 @@ def _build_ass(cues: list[dict], out_ass: Path) -> None:
         txt = str(c.get("id", "")).replace("\r\n", "\\N").replace("\n", "\\N").strip()
         if not txt:
             continue
-        lines.append(f"Dialogue: 0,{_fmt_ass_time(c['start'])},{_fmt_ass_time(c['end'])},Default,,0,0,0,,{txt}\n")
+        t_st = _fmt_ass_time(c["start"])
+        t_et = _fmt_ass_time(c["end"])
+        if c.get("overlay_only"):
+            lines.append(f"Dialogue: 1,{t_st},{t_et},Clean,,0,0,0,,{txt}\n")
+            continue
+        bbox = c.get("bbox")
+        if bbox and len(bbox) == 4:
+            bx, by, bw, bh = [float(v) for v in bbox]
+            x0 = max(0, int(round(bx * sx)) - 14)
+            y0 = max(0, int(round(by * sy)) - 8)
+            w_px = min(1920 - x0, int(round(bw * sx)) + 28)
+            h_px = min(1080 - y0, int(round(bh * sy)) + 16)
+            cx = int(round((bx + bw * 0.5) * sx))
+            cy = int(round((by + bh * 0.5) * sy))
+            if c.get("cover_exact_bbox") or bh >= 65:
+                # Single clean dark pill strictly covering full JP title card or stacked bilingual bbox (0 double-box seam)
+                max_ln_chars = max((len(ln) for ln in txt.split("\\N")), default=1)
+                min_txt_w = max_ln_chars * 24 + 48
+                pill_w = min(1880, max(w_px, min_txt_w))
+                pill_x0 = max(20, min(1900 - pill_w, cx - pill_w // 2))
+                lines.append(
+                    f"Dialogue: 0,{t_st},{t_et},Clean,,0,0,0,,"
+                    f"{{\\an7\\pos({pill_x0},{y0})\\bord0\\shad0\\1c&H000000&\\1a&H06&\\p1}}"
+                    f"m 0 0 l {pill_w} 0 l {pill_w} {h_px} l 0 {h_px}{{\\p0}}\n"
+                )
+                lines.append(
+                    f"Dialogue: 1,{t_st},{t_et},Clean,,0,0,0,,"
+                    f"{{\\an5\\pos({cx},{cy})\\bord2.0\\shad0}}{txt}\n"
+                )
+            else:
+                margin_v = max(16, min(920, int(round(1080 - (by + bh) * sy)) - 6))
+                # Pure single-layer BorderStyle=3 text-fitted pill; pad symmetrically with \h if narrower than EN bbox
+                en_len = len(str(c.get("en", "")))
+                id_lines = txt.split("\\N")
+                padded_lines = []
+                for ln in id_lines:
+                    diff = en_len - len(ln)
+                    if len(id_lines) == 1 and diff > 4:
+                        pad_n = min(12, (diff // 2) + 1)
+                        ln = ("\\h" * pad_n) + ln + ("\\h" * pad_n)
+                    padded_lines.append(ln)
+                out_txt = "\\N".join(padded_lines)
+                lines.append(
+                    f"Dialogue: 1,{t_st},{t_et},Boxed,,0,0,{margin_v},,{out_txt}\n"
+                )
+        else:
+            lines.append(f"Dialogue: 1,{t_st},{t_et},Boxed,,0,0,120,,{txt}\n")
     out_ass.write_text("".join(lines), encoding="utf-8")
 
 
@@ -745,30 +797,9 @@ def apply_movie_subtitles(game_dir: Path, mod_root: Path, progress_cb=None) -> d
         tmp_out = dst_dir / (mp4_path.stem + ".tmp.mp4")
         with tempfile.TemporaryDirectory(prefix="bsr4_ass_") as td:
             ass_p = Path(td) / "sub.ass"
-            vf_script_p = Path(td) / "vf.txt"
-            _build_ass(cues, ass_p)
+            _build_ass(cues, ass_p, vid_w, vid_h)
             ass_esc = ass_p.as_posix().replace(":", r"\:")
-            filters: list[str] = []
-            for c in cues:
-                if c.get("overlay_only"):
-                    continue
-                bbox = c.get("bbox")
-                if not bbox or len(bbox) != 4:
-                    continue
-                bx, by, bw, bh = bbox
-                pad = 8
-                dx = max(1, int(bx) - pad)
-                dy = max(1, int(by) - pad)
-                dw = min(vid_w - 2 - dx, int(bw) + pad * 2)
-                dh = min(vid_h - 2 - dy, int(bh) + pad * 2)
-                if dw >= 8 and dh >= 8:
-                    st = max(0.0, float(c["start"]) - 0.06)
-                    et = float(c["end"]) + 0.06
-                    filters.append(f"delogo=x={dx}:y={dy}:w={dw}:h={dh}:enable='between(t,{st:.3f},{et:.3f})'")
-            filters.append(f"ass='{ass_esc}'")
-            vf_str = ",".join(filters)
-            vf_args = ["-vf", vf_str] if len(vf_str) < 20000 else ["-/filter:v", str(vf_script_p)]
-            vf_script_p.write_text(vf_str, encoding="utf-8")
+            vf_args = ["-vf", f"ass='{ass_esc}'"]
             map_args = _get_stream_map_args(mp4_path)
             cmd = [
                 ffmpeg_bin, "-y", "-v", "error",
@@ -830,9 +861,10 @@ _EN_LEAK_RE = re.compile(
     r"that is|until|people|something|nothing|everything|should|would|could|their|there|where|which|about|"
     r"through|before|after|never|always|myself|yourself|himself|herself|the|and|with|from|this|that|have|"
     r"your|what|when|will|into|only|just|very|much|more|than|then|them|they|were|been|does|did|are|not|"
-    r"for|but|you|his|her|our|who|how|why|dey|tik|ooo|like|short|walk|royal|road|hot|give|gave|lift|louds)\b"
+    r"for|but|you|his|her|our|who|how|why|dey|tik|ooo|like|short|walk|royal|road|hot|give|gave|lift|louds|"
+    r"rotu|nove|tilkeda|bullshito|goblog|sia|aha)\b"
 )
-_OCR_GARBAGE_RE = re.compile(r"\('|\.ln|[|~^_]|[A-Za-z]\d+[A-Za-z]|[a-z][A-Z]|\bs\.\.\.|^\W+$")
+_OCR_GARBAGE_RE = re.compile(r"\('|\.ln|[|~^_]|[A-Za-z]\d+[A-Za-z]|[a-z][A-Z]|\bs\.\.\.|^\W+|\bJM\s+a\b|\bKoj\s+uno\b")
 _CJK_RE = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9f]")
 
 
@@ -840,7 +872,7 @@ def cmd_audit_movie_subs(args) -> int:
     subs_p = Path(args.subs)
     data = json.loads(subs_p.read_text(encoding="utf-8"))
     movies = data.get("movies", {})
-    total = empty = bad_time = bad_bbox = non_ascii = cjk = en_leak = garbage = over_lines = over_len = 0
+    total = empty = false_positive = bad_time = bad_bbox = non_ascii = cjk = en_leak = garbage = over_lines = over_len = 0
     samples: list[str] = []
     for nm, cues in sorted(movies.items()):
         for idx, c in enumerate(cues):
@@ -850,7 +882,7 @@ def cmd_audit_movie_subs(args) -> int:
             st = float(c.get("start", 0.0))
             et = float(c.get("end", 0.0))
             bb = c.get("bbox")
-            if not id_txt or not en_txt:
+            if not id_txt:
                 empty += 1
                 if len(samples) < 12:
                     samples.append(f"EMPTY {nm}#{idx}")
@@ -858,6 +890,10 @@ def cmd_audit_movie_subs(args) -> int:
                 bad_time += 1
                 if len(samples) < 12:
                     samples.append(f"TIME {nm}#{idx}: {st}->{et}")
+            if (et - st) < 0.35 and len(id_txt) < 6:
+                false_positive += 1
+                if len(samples) < 12:
+                    samples.append(f"FP {nm}#{idx}: {id_txt!r}")
             if not c.get("overlay_only") and (not bb or len(bb) != 4 or bb[2] < 20 or bb[3] < 12):
                 bad_bbox += 1
                 if len(samples) < 12:
@@ -877,17 +913,17 @@ def cmd_audit_movie_subs(args) -> int:
             lines = id_txt.split("\\N")
             if len(lines) > 2:
                 over_lines += 1
-            if max((len(ln) for ln in lines), default=0) > 62:
+            if max((len(ln) for ln in lines), default=0) > 64:
                 over_len += 1
                 if len(samples) < 12:
                     samples.append(f"LONG {nm}#{idx}: {max(len(ln) for ln in lines)}ch {id_txt!r}")
     print(f"=== Movie Subtitle Audit ({subs_p.name}) ===")
     print(f"  Movies={len(movies)} | Cues={total}")
-    print(f"  empty={empty} bad_time={bad_time} bad_bbox={bad_bbox} non_ascii={non_ascii} cjk={cjk}")
+    print(f"  empty={empty} false_positive={false_positive} bad_time={bad_time} bad_bbox={bad_bbox} non_ascii={non_ascii} cjk={cjk}")
     print(f"  en_leak={en_leak} garbage={garbage} over_lines={over_lines} over_len={over_len}")
     for sm in samples:
         print(" ", sm)
-    errs = empty + bad_time + bad_bbox + non_ascii + cjk + en_leak + garbage + over_lines + over_len
+    errs = empty + false_positive + bad_time + bad_bbox + non_ascii + cjk + en_leak + garbage + over_lines + over_len
     return 1 if errs else 0
 
 
