@@ -4098,10 +4098,9 @@ class Launcher(tk.Tk):
                     break
 
         except Exception as e:
-
             log_debug(f"UI Queue processing error: {e}")
 
-        self.after(50, self._process_ui_queue)
+        self._process_ui_queue_timer = self.after(500 if getattr(self, "proc", None) is not None else 50, self._process_ui_queue)
 
 
 
@@ -5152,6 +5151,10 @@ class Launcher(tk.Tk):
         self._ambient_breathe_tick()
 
     def _ambient_breathe_tick(self):
+        # 0% CPU/GPU idle mode while the game process is running
+        if getattr(self, "proc", None) is not None:
+            self._breathe_timer = self.after(1000, self._ambient_breathe_tick)
+            return
         self._breathe_phase = (self._breathe_phase + 0.08) % (2 * 3.14159)
         if hasattr(self, "header_status_pill") and self.header_status_pill:
             self.header_status_pill.pulse_tick(self._breathe_phase)
@@ -5558,7 +5561,13 @@ class Launcher(tk.Tk):
 
         env["DISABLE_LAYER_AMD_SWITCHABLE_GRAPHICS_1"] = "1"
 
-        env["SPARTAN_FILE_TRACE"] = "1"
+        # Disable synchronous file/avplayer/mod trace spam on normal launches (enable only with Tracer)
+        if self.cfg.get("render_trace"):
+            env["SPARTAN_FILE_TRACE"] = "1"
+        else:
+            env.pop("SPARTAN_FILE_TRACE", None)
+            env.pop("SPARTAN_AVPLAYER_TRACE", None)
+            env.pop("SPARTAN_MOD_TRACE", None)
 
 
 
@@ -8097,7 +8106,8 @@ class Launcher(tk.Tk):
                 base_text = self.t("closed")
             self.status.config(text=base_text + trace_note)
             self._load_ini_into_ui()
-        self.after(500, self._poll)
+        # Low-frequency polling (1000ms) while game runs for ~0% launcher CPU usage
+        self.after(1000 if self.proc is not None else 500, self._poll)
 
 
 

@@ -61,6 +61,17 @@ def _load_army_names() -> dict[int, dict[str, str]]:
 ARMY_NAMES: dict[int, dict[str, str]] = _load_army_names()
 
 
+def _load_han_names() -> dict[int, dict[str, str]]:
+    import json
+    from pathlib import Path
+    p = Path(__file__).resolve().parent / "cp_name_han_3.json"
+    raw = json.loads(p.read_text(encoding="utf-8"))
+    return {int(k): v for k, v in raw.items()}
+
+
+HAN_NAMES: dict[int, dict[str, str]] = _load_han_names()
+
+
 def _clear_full(im: Image.Image) -> Image.Image:
     return Image.new("RGBA", im.size, (0, 0, 0, 0))
 
@@ -158,14 +169,20 @@ def build_cp_name_pl(orig: Image.Image, cid: int) -> Image.Image:
     return out
 
 
-def build_cp_name_army(orig: Image.Image, aid: int) -> Image.Image:
-    """4x8 grid of enemy/ally faction officers & generals (cp_name_army_000..024)."""
+_GRID_320_BOXES = (
+    (66, 8, 254, 56),    # col 0 (x=0..320, cx=160)
+    (386, 8, 574, 56),   # col 1 (x=320..640, cx=480)
+    (696, 8, 904, 56),   # col 2 (x=640..960, cx=800)
+)
+
+
+def _draw_320_grid(orig: Image.Image, cells: dict[str, str]) -> Image.Image:
     out = _clear_full(orig)
-    cells = ARMY_NAMES.get(aid, {})
     for rc_key, label in cells.items():
         r_s, c_s = rc_key.split(",")
         r, c = int(r_s), int(c_s)
-        box = (c * 256 + 12, r * 64 + 8, (c + 1) * 256 - 12, (r + 1) * 64 - 8)
+        bx0, by0, bx1, by1 = _GRID_320_BOXES[c]
+        box = (bx0, r * 64 + by0, bx1, r * 64 + by1)
         patch_box(
             out,
             box,
@@ -179,6 +196,16 @@ def build_cp_name_army(orig: Image.Image, aid: int) -> Image.Image:
             pad=4,
         )
     return out
+
+
+def build_cp_name_army(orig: Image.Image, aid: int) -> Image.Image:
+    """TRUE 3x8 (320x64) grid of enemy/ally faction officers & generals (cp_name_army_000..024)."""
+    return _draw_320_grid(orig, ARMY_NAMES.get(aid, {}))
+
+
+def build_cp_name_han(orig: Image.Image, hid: int) -> Image.Image:
+    """TRUE 3x8 (320x64) grid of generic unit/squad captains & formations (cp_name_han_000..002)."""
+    return _draw_320_grid(orig, HAN_NAMES.get(hid, {}))
 
 
 def build_charasele_01(orig: Image.Image, cid: int) -> Image.Image:

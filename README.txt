@@ -5,27 +5,25 @@ Free software, GNU GPL v2 or later. Credits: NOTICE.md. No game files are includ
 GitHub: https://github.com/aldoroku76-netizen/Basara-4-Sumeragi-nativePC-Substitle-Indonesia
 
 What's new in v1.3.0
-  - Indonesian Cutscene / Movie Subtitle Builder (5th VFS --mount):
+  - Indonesian Cutscene / Movie Subtitle Builder (PS4 sceAvPlayer-Verified, 5th VFS --mount):
     * Scanned all 153 nativePS4\movie\*.mp4 files into compact mods\lang_id\movie_subs_id.json
-      (108.7 KB, 143 subtitled movies, 1,029 cues / 1,011 unique, 0 remaining English phrases).
-    * GPU-accelerated FFmpeg apply (h264_nvenc / h264_amf / h264_qsv / libx264 fallback) masks
-      source hardsubs/cards cleanly and renders crisp Georgia serif Indonesian subtitles;
-      10 non-captioned/OP/background MP4s are NTFS-hardlinked (0 bytes changed in game\).
-    * Verified live via SPARTAN_AVPLAYER_TRACE=1 as the 5th VFS --mount (/app0/nativePS4/movie)
-      in Indonesia (ID) mode; 1-click "Build Cutscene Subtitles (Movie)" in Credits & License.
-  - 40/40 Romaji Skills, 25 Enemy Officer Atlases (527 Cells) & Max 3-Line Descriptions:
-    * Standardized all 40 playable characters (waza_000..041) to authentic Japanese Romaji skill
-      names (Date Masamune preserves crisp English titles) + Indonesian battle mottos.
-    * Localized all 25 faction officer atlases (cp_name_army_000..024, 527 cells incl. Ikeda
-      Tsuneoki) across rom\ui\, rom\pl\, and rom\st\, and tightened cp_name_pl (x=[66..254]) so
-      long names like Shibata Katsuie never clip.
-    * Rewrote all 320 msg_skill_list_jpn entries to <= 3 lines / <= 52 visible chars
-      (skill_over3=0), fixing top clipping in the Skill List.
-  - Zero Black-Spot & Zero UV-Clipping UI Polish (399 Unique TEX / 1,232 ARC Injections):
-    * Hard UV Build Gate passes 0 overlaps, 0 margin violations, 0 black spots (tex_payload.zip
-      = 10.19 MB across 175 ARCs). Fixed settei_001/003/006 (48 px pitch, Aktif/Lepas), setup_002
-      (blue parchment blend, no black boxes), setup_006 (Urutkan/Filter), setup_007 (Penguat),
-      setup_012 (Palu/Asah/Baja/Koban/Stok: anti-collision), setup_008 stroke, and mode_018.
+      (108.9 KB, 145 subtitled movies, 1,031 cues / 1,013 unique, 0 remaining English phrases).
+    * Encodes with PS4-compatible H.264 flags (mp42, High@L4.0, has_b_frames=0, exact input
+      stream order, ~9.5 Mbps, color_range=tv, 1/30000, -use_editlist 0, +faststart) via GPU
+      h264_nvenc/amf/qsv or libx264; 8 non-captioned OP/BG loops are NTFS-hardlinked.
+    * Verified live via SPARTAN_AVPLAYER_TRACE=1 on newly encoded evp004_20.mp4 (AddSource=0,
+      EnableStream=0, GetAudioData=1, avplayer.video_start 1920x1080 h264).
+  - 40/40 Romaji Skills, 25 Officer Atlases (3x8 Grid), 3 Unit Atlases & Max 3-Line Desc:
+    * All 40 playable characters (waza_000..041) in authentic Romaji + Indonesian mottos.
+    * All 25 cp_name_army_000..024 (true 3x8 320x64 UV grid, 328 cells incl. Konishi Yukinaga
+      & Ikeda Tsuneoki) and 3 cp_name_han_000..002 (37 cells incl. Kapten Pasukan) patched across
+      rom\ui\, rom\pl\, and rom\st\; cp_name_pl tightened (x=[66..254]) for Shibata Katsuie.
+    * All 320 msg_skill_list_jpn entries <= 3 lines / <= 52 chars (skill_over3=0).
+  - Zero Black-Spot UI, 0% CPU Idle Launcher & Hash Auto-Rebuild (402 TEX / 1,237 Injections):
+    * Removed hardcoded SPARTAN_FILE_TRACE=1 on normal launches & paused launcher canvas loop
+      (1000 ms poll) while playing for smooth 60 FPS gameplay.
+    * Hard UV Gate passes 0 overlaps/margins/black spots (tex_payload.zip = 10.11 MB);
+      .patch_stamp.json hashes tex_payload.zip + all 3 dicts + movie_subs_id.json.
     * audit-blank-vreq clean on all 3 dictionaries: st_id.json (25,163), pl_id.json (2,731),
       dictionary_id.json (6,285 / 30 GMDs, skill_over3=0) — 0 errors, 0 CJK, 0 non-ASCII.
   - Ultra-Compact Release Package (< 105 MB, 0 .arc / 0 .mp4 game files):

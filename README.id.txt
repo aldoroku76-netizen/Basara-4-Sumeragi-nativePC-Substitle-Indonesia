@@ -6,28 +6,26 @@ Perangkat lunak bebas, GNU GPL v2 atau versi lebih baru. Kredit: NOTICE.md. Tida
 GitHub: https://github.com/aldoroku76-netizen/Basara-4-Sumeragi-nativePC-Substitle-Indonesia
 
 Pembaruan di v1.3.0
-  - Subtitle Cutscene / Movie Bahasa Indonesia (VFS --mount ke-5):
+  - Subtitle Cutscene / Movie Indonesia (Kompatibel PS4 sceAvPlayer, VFS --mount ke-5):
     * Memindai seluruh 153 video nativePS4\movie\*.mp4 menjadi payload ringkas
-      mods\lang_id\movie_subs_id.json (108.7 KB, 143 video bersubtitle, 1.029 cue / 1.011 unik,
-      0 sisa kalimat Inggris — mencakup hardsub Inggris & kartu judul Jepang).
-    * Proses apply FFmpeg berakselerasi GPU (h264_nvenc / h264_amf / h264_qsv / fallback libx264)
-      menutup bersih teks lama dan merender subtitle Georgia serif Bahasa Indonesia;
-      10 video tanpa teks/OP/latar dibuatkan hardlink NTFS (0 byte diubah di folder game\).
-    * Terverifikasi live lewat SPARTAN_AVPLAYER_TRACE=1 sebagai VFS --mount ke-5
-      (/app0/nativePS4/movie) pada mode Indonesia (ID); tombol 1-klik di Kredit & Lisensi.
-  - 40/40 Skill Romaji, 25 Atlas Perwira Musuh (527 Sel) & Deskripsi Maks 3 Baris:
-    * Seluruh 40 karakter playable (waza_000..041) memakai nama jurus Romaji Jepang asli
-      (Date Masamune mempertahankan judul Inggris) + motto pertempuran Bahasa Indonesia.
-    * Seluruh 25 atlas nama jenderal/perwira (cp_name_army_000..024, 527 sel termasuk Ikeda
-      Tsuneoki) dilokalisasi di rom\ui\, rom\pl\, dan rom\st\, serta cp_name_pl dirapatkan
-      (x=[66..254]) agar nama panjang seperti Shibata Katsuie tidak terpotong.
-    * Seluruh 320 deskripsi msg_skill_list_jpn ditulis ulang menjadi <= 3 baris / <= 52 karakter
-      (skill_over3=0), memperbaiki potongan atas di Daftar Skill.
-  - Polish UI Bebas Kotak Hitam & Bebas Clipping UV (399 Tekstur Unik / 1.232 Injeksi ARC):
-    * Hard UV Build Gate lulus 0 overlap, 0 pelanggaran margin, 0 black spot (tex_payload.zip
-      = 10.19 MB pada 175 ARC). Perbaikan settei_001/003/006 (pitch 48 px, Aktif/Lepas), setup_002
-      (blend biru tanpa kotak hitam), setup_006 (Urutkan/Filter), setup_007 (Penguat),
-      setup_012 (Palu/Asah/Baja/Koban/Stok: anti-tabrakan), stroke setup_008, dan mode_018.
+      mods\lang_id\movie_subs_id.json (108.9 KB, 145 video bersubtitle, 1.031 cue / 1.013 unik,
+      0 sisa kalimat Inggris — mencakup hardsub Inggris, kartu judul Jepang & splash karakter).
+    * Encode H.264 kompatibel PS4 (mp42, High@L4.0, has_b_frames=0, urutan stream identik asli,
+      ~9,5 Mbps, color_range=tv, 1/30000, -use_editlist 0, +faststart) via GPU h264_nvenc/amf/
+      qsv atau libx264; 8 loop OP/latar tanpa teks dibuatkan hardlink NTFS.
+    * Terverifikasi live via SPARTAN_AVPLAYER_TRACE=1 pada evp004_20.mp4 hasil encode baru
+      (AddSource=0, EnableStream=0, GetAudioData=1, avplayer.video_start 1920x1080 h264).
+  - 40/40 Skill Romaji, 25 Atlas Perwira (Grid 3x8), 3 Atlas Unit & Deskripsi Maks 3 Baris:
+    * Seluruh 40 karakter playable (waza_000..041) memakai Romaji asli + motto Indonesia.
+    * Seluruh 25 cp_name_army_000..024 (grid UV 3x8 320x64 asli, 328 sel termasuk Konishi
+      Yukinaga & Ikeda Tsuneoki) dan 3 cp_name_han_000..002 (37 sel termasuk Kapten Pasukan)
+      terpatch di rom\ui\, rom\pl\, rom\st\; cp_name_pl dirapatkan (x=[66..254]).
+    * Seluruh 320 deskripsi msg_skill_list_jpn <= 3 baris / <= 52 karakter (skill_over3=0).
+  - UI Bebas Kotak Hitam, Launcher 0% CPU Saat Main & Hash Auto-Rebuild (402 TEX / 1.237 Injeksi):
+    * Menghapus SPARTAN_FILE_TRACE=1 bawaan pada peluncuran normal & menjeda animasi kanvas
+      launcher (poll 1000 ms) saat game berjalan agar 60 FPS tetap mulus tanpa slow-motion.
+    * Hard UV Gate lulus 0 overlap/margin/black spot (tex_payload.zip = 10.11 MB);
+      .patch_stamp.json menyimpan hash tex_payload.zip + 3 kamus + movie_subs_id.json.
     * audit-blank-vreq bersih pada 3 kamus: st_id.json (25.163), pl_id.json (2.731),
       dictionary_id.json (6.285 / 30 GMD, skill_over3=0) — 0 error, 0 CJK, 0 non-ASCII.
   - Paket Rilis Ultra-Ringkas (< 105 MB, 0 file .arc / 0 file .mp4 game):

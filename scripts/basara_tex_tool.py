@@ -667,6 +667,7 @@ def cmd_build_all(args) -> int:
     nameplate_patterns = [
         ("cp_name_pl", re.compile(r"^ui\\tex\\jpn\\cp_name_pl\\cp_name_pl_(\d{3})_ID_HQ_ps4$", re.I), pat.build_cp_name_pl),
         ("cp_name_army", re.compile(r"^ui\\tex\\jpn\\cp_name_army\\cp_name_army_(\d{3})_ID_HQ_ps4$", re.I), pat.build_cp_name_army),
+        ("cp_name_han", re.compile(r"^ui\\tex\\jpn\\cp_name_han\\cp_name_han_(\d{3})_ID_HQ_ps4$", re.I), pat.build_cp_name_han),
         ("charasele_01", re.compile(r"^ui\\tex\\jpn\\charasele_01\\charasele_01_(\d{2})_ID_HQ_ps4$", re.I), pat.build_charasele_01),
         ("gallery_name_pl", re.compile(r"^ui\\tex\\jpn\\gallery_name_pl\\gallery_name_pl_(\d{3})_ID_HQ_ps4$", re.I), pat.build_gallery_name_pl),
         ("coin_name", re.compile(r"^ui\\tex\\jpn\\coin_name\\coins_name_(\d{3})_ID_HQ_ps4$", re.I), pat.build_coins_name),
@@ -697,8 +698,9 @@ def cmd_build_all(args) -> int:
                         ok = (
                             (gkey == "id_name_officer" and cid in pat.OFFICER_NAMES)
                             or (gkey == "cp_name_army" and cid in pat.ARMY_NAMES)
+                            or (gkey == "cp_name_han" and cid in pat.HAN_NAMES)
                             or (gkey == "waza" and cid in pat.WAZA_NAMES)
-                            or (gkey not in ("id_name_officer", "cp_name_army", "waza") and cid in CHARACTER_NAMES)
+                            or (gkey not in ("id_name_officer", "cp_name_army", "cp_name_han", "waza") and cid in CHARACTER_NAMES)
                         )
                         if ok:
                             group_key = gkey
@@ -808,7 +810,7 @@ def _sha256_file(path: Path) -> str:
 
 def compute_payload_stamp(mod_root: Path) -> dict:
     hashes = {}
-    for nm in ("tex_payload.zip", "dictionary_id.json", "pl_id.json"):
+    for nm in ("tex_payload.zip", "dictionary_id.json", "pl_id.json", "st_id.json", "movie_subs_id.json"):
         p = mod_root / nm
         if p.is_file():
             hashes[nm] = _sha256_file(p)

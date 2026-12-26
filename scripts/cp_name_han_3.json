@@ -1,0 +1,45 @@
+{
+  "000": {
+    "0,0": "Komandan Basis I",
+    "0,1": "Hyakkimaru",
+    "1,0": "Kapten Pasukan",
+    "1,1": "Pembawa Pendobrak",
+    "2,0": "Kapten Penakluk",
+    "2,1": "Jin Mogura",
+    "3,0": "Ahli Strategi",
+    "3,1": "Miyamoto Musashi",
+    "4,0": "Buronan",
+    "5,0": "Komandan Basis II",
+    "6,0": "Komandan Basis III",
+    "7,0": "Akatsukimaru"
+  },
+  "001": {
+    "0,0": "Formasi Roda",
+    "0,1": "Baris Perisai Rumput",
+    "0,2": "Sisik Ikan Panah",
+    "1,0": "Formasi Roda Besar",
+    "1,1": "Formasi Sayap Bangau",
+    "1,2": "Sisik Ikan Emas",
+    "2,0": "Formasi Roda Duri",
+    "2,1": "Formasi Sayap Api",
+    "2,2": "Kelaparan Besar",
+    "3,0": "Formasi Roda Tekan",
+    "3,1": "Tangga Otot",
+    "4,0": "Formasi Roda Peluru",
+    "4,1": "Tangga Cermin",
+    "5,0": "Barisan Perisai",
+    "5,1": "Tangga Pasukan",
+    "6,0": "Baris Perisai Besar",
+    "6,1": "Sisik Ikan Senapan",
+    "7,0": "Baris Perisai Cermin",
+    "7,1": "Sisik Ikan Meriam"
+  },
+  "002": {
+    "0,0": "Nyonya Kedai",
+    "1,0": "Veteran Date",
+    "2,0": "Pembaca Pasukan Date",
+    "3,0": "Anako",
+    "4,0": "Naoe Kanetsugu",
+    "5,0": "Pasukan Nadeshiko"
+  }
+}

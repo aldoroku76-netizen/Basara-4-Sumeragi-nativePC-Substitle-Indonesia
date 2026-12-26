@@ -46,23 +46,60 @@ def find_ffmpeg() -> str | None:
 
 
 def probe_video_encoder(ffmpeg_bin: str) -> tuple[str, list[str]]:
-    """Select fastest working H.264 encoder (NVENC -> AMF -> QSV -> libx264)."""
+    """Select fastest PS4 sceAvPlayer-compatible H.264 encoder (bf=0, High@L4.0, tv range, ~8 Mbps)."""
     candidates = [
-        ("h264_nvenc", ["-c:v", "h264_nvenc", "-preset", "p4", "-cq", "20", "-pix_fmt", "yuv420p"]),
-        ("h264_amf", ["-c:v", "h264_amf", "-quality", "balanced", "-rc", "cqp", "-qp_i", "20", "-qp_p", "20"]),
-        ("h264_qsv", ["-c:v", "h264_qsv", "-preset", "veryfast", "-global_quality", "21"]),
-        ("libx264", ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"]),
+        ("h264_nvenc", [
+            "-c:v", "h264_nvenc", "-preset", "p4", "-profile:v", "high", "-level:v", "4.0",
+            "-bf", "0", "-rc", "vbr", "-cq", "22", "-b:v", "8M", "-maxrate", "9.5M", "-bufsize", "12M",
+            "-pix_fmt", "yuv420p", "-color_range", "tv", "-g", "30",
+            "-r", "30000/1001", "-video_track_timescale", "30000",
+        ]),
+        ("h264_amf", [
+            "-c:v", "h264_amf", "-quality", "balanced", "-profile:v", "high", "-level:v", "4.0",
+            "-bf", "0", "-rc", "vbr_peak", "-b:v", "8M", "-maxrate", "9.5M", "-bufsize", "12M",
+            "-pix_fmt", "yuv420p", "-color_range", "tv", "-g", "30",
+            "-r", "30000/1001", "-video_track_timescale", "30000",
+        ]),
+        ("h264_qsv", [
+            "-c:v", "h264_qsv", "-preset", "veryfast", "-profile:v", "high", "-level:v", "4.0",
+            "-bf", "0", "-b:v", "8M", "-maxrate", "9.5M", "-bufsize", "12M",
+            "-pix_fmt", "yuv420p", "-color_range", "tv", "-g", "30",
+            "-r", "30000/1001", "-video_track_timescale", "30000",
+        ]),
+        ("libx264", [
+            "-c:v", "libx264", "-preset", "veryfast", "-profile:v", "high", "-level:v", "4.0",
+            "-bf", "0", "-crf", "21", "-maxrate", "9.5M", "-bufsize", "12M",
+            "-pix_fmt", "yuv420p", "-color_range", "tv", "-g", "30",
+            "-r", "30000/1001", "-video_track_timescale", "30000", "-x264-params", "aud=1",
+        ]),
     ]
     for name, flags in candidates:
         cmd = [
             ffmpeg_bin, "-v", "error", "-f", "lavfi",
-            "-i", "color=c=black:s=256x256:d=0.1:r=10",
+            "-i", "color=c=black:s=256x256:d=0.1:r=30000/1001",
             *flags, "-frames:v", "1", "-f", "null", "-",
         ]
         r = subprocess.run(cmd, capture_output=True)
         if r.returncode == 0:
             return name, flags
-    return "libx264", ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p"]
+    return "libx264", candidates[-1][1]
+
+
+def _get_stream_map_args(mp4_path: Path) -> list[str]:
+    """Preserve exact original stream order (audio,video on evm* vs video,audio on evp*/evs*)."""
+    ffprobe = shutil.which("ffprobe")
+    if ffprobe:
+        r = subprocess.run(
+            [ffprobe, "-v", "error", "-show_entries", "stream=index,codec_type", "-of", "json", str(mp4_path)],
+            capture_output=True, text=True,
+        )
+        try:
+            streams = json.loads(r.stdout).get("streams", [])
+            if streams and streams[0].get("codec_type") == "audio":
+                return ["-map", "0:a:0", "-map", "0:v:0"]
+        except Exception:
+            pass
+    return ["-map", "0:v:0", "-map", "0:a:0"]
 
 
 def _sha256_file(path: Path) -> str:
@@ -567,23 +604,30 @@ def apply_movie_subtitles(game_dir: Path, mod_root: Path, progress_cb=None) -> d
                 f"drawbox=x=120:y=844:w=1680:h=196:color=0x07090F@0.98:t=fill:enable='{enable_expr}',"
                 f"subtitles='{ass_esc}'"
             )
+            map_args = _get_stream_map_args(mp4_path)
             cmd = [
                 ffmpeg_bin, "-y", "-v", "error",
                 "-i", str(mp4_path),
                 "-vf", vf,
+                *map_args,
                 *enc_flags,
                 "-c:a", "copy",
-                "-movflags", "+faststart",
+                "-brand", "mp42", "-use_editlist", "0", "-movflags", "+faststart",
                 str(tmp_out),
             ]
             r = subprocess.run(cmd, capture_output=True, text=True)
             if r.returncode != 0 or not tmp_out.is_file():
-                # Fallback to libx264 on single-file NVENC glitch
+                # Fallback to PS4-compatible libx264 on single-file hardware encode glitch
                 fb_cmd = [
                     ffmpeg_bin, "-y", "-v", "error",
                     "-i", str(mp4_path), "-vf", vf,
-                    "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
-                    "-c:a", "copy", "-movflags", "+faststart", str(tmp_out),
+                    *map_args,
+                    "-c:v", "libx264", "-preset", "veryfast", "-profile:v", "high", "-level:v", "4.0",
+                    "-bf", "0", "-crf", "21", "-maxrate", "9.5M", "-bufsize", "12M",
+                    "-pix_fmt", "yuv420p", "-color_range", "tv", "-g", "30",
+                    "-r", "30000/1001", "-video_track_timescale", "30000", "-x264-params", "aud=1",
+                    "-c:a", "copy", "-brand", "mp42", "-use_editlist", "0", "-movflags", "+faststart",
+                    str(tmp_out),
                 ]
                 r2 = subprocess.run(fb_cmd, capture_output=True, text=True)
                 if r2.returncode != 0 or not tmp_out.is_file():
