@@ -7,22 +7,27 @@ GitHub: https://github.com/aldoroku76-netizen/Basara-4-Sumeragi-nativePC-Substit
 
 Pembaruan di v1.3.0
   - Subtitle Cutscene / Movie Bahasa Indonesia (VFS --mount ke-5):
-    * Memindai seluruh 153 video nativePS4\movie\*.mp4 lewat WinRT OCR menjadi payload ringkas
-      mods\lang_id\movie_subs_id.json (107.5 KB, 129 video bersubtitle, 1.023 cue / 1.003 unik).
+    * Memindai seluruh 153 video nativePS4\movie\*.mp4 menjadi payload ringkas
+      mods\lang_id\movie_subs_id.json (108.7 KB, 143 video bersubtitle, 1.029 cue / 1.011 unik,
+      0 sisa kalimat Inggris — mencakup hardsub Inggris & kartu judul Jepang).
     * Proses apply FFmpeg berakselerasi GPU (h264_nvenc / h264_amf / h264_qsv / fallback libx264)
-      menutup bersih hardsub Inggris lama dan merender subtitle Georgia serif Bahasa Indonesia;
-      24 video tanpa subtitle dibuatkan hardlink NTFS (0 byte diubah di folder game\).
-    * Aktif otomatis sebagai VFS --mount ke-5 (/app0/nativePS4/movie) pada mode Indonesia (ID);
-      tersedia tombol 1-klik "Build Subtitle Cutscene (Movie)" di dialog Kredit & Lisensi.
-  - 40/40 Nama Skill Romaji Jepang & Deskripsi Maks 3 Baris:
-    * Seluruh 40 karakter playable (waza_000..041) kini memakai nama jurus Romaji Jepang asli
+      menutup bersih teks lama dan merender subtitle Georgia serif Bahasa Indonesia;
+      10 video tanpa teks/OP/latar dibuatkan hardlink NTFS (0 byte diubah di folder game\).
+    * Terverifikasi live lewat SPARTAN_AVPLAYER_TRACE=1 sebagai VFS --mount ke-5
+      (/app0/nativePS4/movie) pada mode Indonesia (ID); tombol 1-klik di Kredit & Lisensi.
+  - 40/40 Skill Romaji, 25 Atlas Perwira Musuh (527 Sel) & Deskripsi Maks 3 Baris:
+    * Seluruh 40 karakter playable (waza_000..041) memakai nama jurus Romaji Jepang asli
       (Date Masamune mempertahankan judul Inggris) + motto pertempuran Bahasa Indonesia.
+    * Seluruh 25 atlas nama jenderal/perwira (cp_name_army_000..024, 527 sel termasuk Ikeda
+      Tsuneoki) dilokalisasi di rom\ui\, rom\pl\, dan rom\st\, serta cp_name_pl dirapatkan
+      (x=[66..254]) agar nama panjang seperti Shibata Katsuie tidak terpotong.
     * Seluruh 320 deskripsi msg_skill_list_jpn ditulis ulang menjadi <= 3 baris / <= 52 karakter
       (skill_over3=0), memperbaiki potongan atas di Daftar Skill.
-  - Polish UI Bebas Kotak Hitam & Bebas Clipping UV (377 Tekstur Unik / 1.182 Injeksi ARC):
+  - Polish UI Bebas Kotak Hitam & Bebas Clipping UV (399 Tekstur Unik / 1.232 Injeksi ARC):
     * Hard UV Build Gate lulus 0 overlap, 0 pelanggaran margin, 0 black spot (tex_payload.zip
-      = 9.39 MB pada 173 ARC). Perbaikan settei_001/003/006 (pitch 48 px, Aktif/Lepas), setup_002
-      (blend biru tanpa kotak hitam), setup_007, mode_018 (R2 Ganti), dan margin kanan cp_name_pl.
+      = 10.19 MB pada 175 ARC). Perbaikan settei_001/003/006 (pitch 48 px, Aktif/Lepas), setup_002
+      (blend biru tanpa kotak hitam), setup_006 (Urutkan/Filter), setup_007 (Penguat),
+      setup_012 (Palu/Asah/Baja/Koban/Stok: anti-tabrakan), stroke setup_008, dan mode_018.
     * audit-blank-vreq bersih pada 3 kamus: st_id.json (25.163), pl_id.json (2.731),
       dictionary_id.json (6.285 / 30 GMD, skill_over3=0) — 0 error, 0 CJK, 0 non-ASCII.
   - Paket Rilis Ultra-Ringkas (< 105 MB, 0 file .arc / 0 file .mp4 game):

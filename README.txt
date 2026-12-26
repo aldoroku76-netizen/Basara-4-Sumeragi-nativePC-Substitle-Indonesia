@@ -6,22 +6,26 @@ GitHub: https://github.com/aldoroku76-netizen/Basara-4-Sumeragi-nativePC-Substit
 
 What's new in v1.3.0
   - Indonesian Cutscene / Movie Subtitle Builder (5th VFS --mount):
-    * Scanned all 153 nativePS4\movie\*.mp4 files via WinRT OCR into compact
-      mods\lang_id\movie_subs_id.json (107.5 KB, 129 subtitled movies, 1,023 cues / 1,003 unique).
+    * Scanned all 153 nativePS4\movie\*.mp4 files into compact mods\lang_id\movie_subs_id.json
+      (108.7 KB, 143 subtitled movies, 1,029 cues / 1,011 unique, 0 remaining English phrases).
     * GPU-accelerated FFmpeg apply (h264_nvenc / h264_amf / h264_qsv / libx264 fallback) masks
-      burned-in English hardsubs cleanly and renders crisp Georgia serif Indonesian subtitles;
-      unsubtitled MP4s (24) are NTFS-hardlinked (0 bytes changed in game\).
-    * Mounted automatically as the 5th VFS --mount (/app0/nativePS4/movie) in Indonesia (ID) mode;
-      accessible via 1-click "Build Cutscene Subtitles (Movie)" button in Credits & License.
-  - 40/40 Playable Character Romaji Skills & Max 3-Line Descriptions:
+      source hardsubs/cards cleanly and renders crisp Georgia serif Indonesian subtitles;
+      10 non-captioned/OP/background MP4s are NTFS-hardlinked (0 bytes changed in game\).
+    * Verified live via SPARTAN_AVPLAYER_TRACE=1 as the 5th VFS --mount (/app0/nativePS4/movie)
+      in Indonesia (ID) mode; 1-click "Build Cutscene Subtitles (Movie)" in Credits & License.
+  - 40/40 Romaji Skills, 25 Enemy Officer Atlases (527 Cells) & Max 3-Line Descriptions:
     * Standardized all 40 playable characters (waza_000..041) to authentic Japanese Romaji skill
       names (Date Masamune preserves crisp English titles) + Indonesian battle mottos.
+    * Localized all 25 faction officer atlases (cp_name_army_000..024, 527 cells incl. Ikeda
+      Tsuneoki) across rom\ui\, rom\pl\, and rom\st\, and tightened cp_name_pl (x=[66..254]) so
+      long names like Shibata Katsuie never clip.
     * Rewrote all 320 msg_skill_list_jpn entries to <= 3 lines / <= 52 visible chars
       (skill_over3=0), fixing top clipping in the Skill List.
-  - Zero Black-Spot & Zero UV-Clipping UI Polish (377 Unique TEX / 1,182 ARC Injections):
+  - Zero Black-Spot & Zero UV-Clipping UI Polish (399 Unique TEX / 1,232 ARC Injections):
     * Hard UV Build Gate passes 0 overlaps, 0 margin violations, 0 black spots (tex_payload.zip
-      = 9.39 MB across 173 ARCs). Fixed settei_001/003/006 (48 px pitch, Aktif/Lepas), setup_002
-      (blue parchment blend, no black boxes), setup_007, mode_018 (R2 Ganti), and cp_name_pl.
+      = 10.19 MB across 175 ARCs). Fixed settei_001/003/006 (48 px pitch, Aktif/Lepas), setup_002
+      (blue parchment blend, no black boxes), setup_006 (Urutkan/Filter), setup_007 (Penguat),
+      setup_012 (Palu/Asah/Baja/Koban/Stok: anti-collision), setup_008 stroke, and mode_018.
     * audit-blank-vreq clean on all 3 dictionaries: st_id.json (25,163), pl_id.json (2,731),
       dictionary_id.json (6,285 / 30 GMDs, skill_over3=0) — 0 errors, 0 CJK, 0 non-ASCII.
   - Ultra-Compact Release Package (< 105 MB, 0 .arc / 0 .mp4 game files):

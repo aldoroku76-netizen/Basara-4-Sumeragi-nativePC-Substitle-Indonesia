@@ -20,15 +20,16 @@
 
 ### Cutscene Movie Subtitles, 40/40 Romaji Skills, Zero Black-Spot UI & Ultra-Compact Package
 - **Indonesian Cutscene / Movie Subtitle Builder (`scripts/basara_movie_sub_tool.py` & `mods/lang_id/movie_subs_id.json`):**
-  - Scanned all **153** `nativePS4/movie/*.mp4` videos via WinRT OCR and compiled **129** subtitled cutscenes (**1,023** cues / **1,003** unique) into a compact **`107.5 KB`** payload (`0` `.mp4` files inside the release zip).
-  - Supports **GPU hardware encoding** (`h264_nvenc` / `h264_amf` / `h264_qsv`, `libx264` fallback), feathered dark cinema masking with crisp Georgia serif Indonesian subtitles (`0%` English bleed), automatic NTFS hardlinking for unsubtitled videos (`24`), and a **1-click launcher builder button** inside **Credits & License**.
-  - Adds **5th VFS `--mount` override** (`/app0/nativePS4/movie`) automatically when built locally in `Indonesia (ID)` mode (`0` mounts in `Original (JP)`).
-- **40/40 Playable Character Romaji Skill Names (`waza_000..041`) & Max 3-Line Skill Descriptions:**
+  - Scanned all **153** `nativePS4/movie/*.mp4` videos and compiled **143** subtitled cutscenes (**1,029** cues / **1,011** unique, **`0`** remaining English phrases — covering both English-hardsubbed scenes and Japanese title-card intros) into a compact **`108.7 KB`** payload (`0` `.mp4` files inside the release zip).
+  - Supports **GPU hardware encoding** (`h264_nvenc` / `h264_amf` / `h264_qsv`, `libx264` fallback), feathered dark cinema masking with crisp Georgia serif Indonesian subtitles (`0%` source bleed), automatic NTFS hardlinking for the **10** non-captioned/OP/background videos, and a **1-click launcher builder button** inside **Credits & License**.
+  - Verified live via `SPARTAN_AVPLAYER_TRACE=1` (`sceAvPlayer` resolves `/app0/nativePS4/movie` through the **5th VFS `--mount` override** in `Indonesia (ID)` mode; `0` mounts in `Original (JP)`).
+- **40/40 Playable Character Romaji Skill Names (`waza_000..041`), 25 Enemy Officer Atlases (`cp_name_army_000..024`), & Max 3-Line Skill Descriptions:**
   - Standardized all **40/40** playable characters (`scripts/waza_names_40.json`) to authentic Japanese Romaji skill titles (Date Masamune preserves crisp English titles) with concise Indonesian battle mottos on a soft translucent strip.
+  - Localized all **25** faction officer/general atlases (`cp_name_army_000..024`, **`527` cells** in `scripts/cp_name_army_25.json`, including `Ikeda Tsuneoki`, `Mori Nagayoshi`, `Kosaka Masanobu`, `Naoe Kanetsugu`, etc.) across `rom/ui/`, `rom/pl/`, and `rom/st/`.
   - Rewrote all **320** `msg_skill_list_jpn` entries in `dictionary_id.json` to strictly **`<= 3` lines / `<= 52` visible chars** (`skill_over3=0`), fixing top clipping on the Skill List screen.
-- **Zero Black-Spot & Zero UV-Clipping UI Polish (`377` Unique TEX / `1,182` ARC Injections across `173` ARCs):**
-  - Hard UV Build Gate passes **`0` overlaps, `0` margin violations, `0` black spots** (`tex_payload.zip` = `9.39 MB`).
-  - Eliminated solid opaque black boxes across the Skill Diagram (`setup_002`), `R2 Ganti` (`mode_018`), and Shop material labels (`mode_006`); fixed `settei_001`, `settei_003`, `settei_006` (Settings/Controller/Shortcuts 48 px pitch, `Aktif` / `Lepas`), `setup_007` (`Langka` / `Penguat`), and `cp_name_pl` right margin.
+- **Zero Black-Spot & Zero UV-Clipping UI Polish (`399` Unique TEX / `1,232` ARC Injections across `175` ARCs):**
+  - Hard UV Build Gate passes **`0` overlaps, `0` margin violations, `0` black spots** (`tex_payload.zip` = `10.19 MB`).
+  - Eliminated solid opaque black boxes across the Skill Diagram (`setup_002`), `R2 Ganti` (`mode_018`), and Shop material labels (`mode_006`); fixed `settei_001`, `settei_003`, `settei_006` (Settings/Controller/Shortcuts 48 px pitch, `Aktif` / `Lepas`), `setup_006` (`Urutkan [` / `Filter /`), `setup_007` (`Langka` / `Penguat`), `setup_012` (`Palu`/`Asah`/`Baja`/`Koban`/`Stok:` anti-collision), `setup_008` header stroke, and `cp_name_pl` (`x=[66..254]` so long names like `Shibata Katsuie` never clip).
   - Verified all 3 dictionaries clean via `audit-blank-vreq`: `st_id.json` (`25,163` items, `max_vis=38`, `0` errors), `pl_id.json` (`2,731` items, `max_vis=46`, `0` errors), `dictionary_id.json` (`6,285` items / `30` GMDs, `max_vis=52`, `skill_over3=0`, `0` errors).
 - **Ultra-Compact Release Package (`< 105 MB`, `0` `.arc` / `0` `.mp4` Game Assets):**
   - Replaced duplicate PyInstaller wrapper binary with a lightweight native WinExe shim (`Sengoku Basara 4.exe`, **`229 KB`**, 7-layer HD Date Masamune icon + PE `VersionInfo 1.3.0.0`, saving ~6 MB).

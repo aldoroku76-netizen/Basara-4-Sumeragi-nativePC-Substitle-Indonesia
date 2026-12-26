@@ -617,6 +617,10 @@ def cmd_build_all(args) -> int:
     arc_rels += sorted(p.relative_to(game_rom).as_posix() for p in (game_rom / "ui" / "pl").glob("pl*/pl[0-9][0-9][0-9].arc"))
     arc_rels += sorted(p.relative_to(game_rom).as_posix() for p in (game_rom / "pl").glob("pl[0-9][0-9][0-9]/pl[0-9][0-9][0-9].arc"))
     arc_rels += sorted(p.relative_to(game_rom).as_posix() for p in (game_rom / "pl").glob("pl[0-9][0-9][0-9]/pl[0-9][0-9][0-9]_def.arc"))
+    # Representative stage ARCs holding cp_name_army_023 & 024 (not present in ui/)
+    for extra_st in ("st/st026/m026/m026_00.arc", "st/st028/m028/m028_41.arc"):
+        if (game_rom / extra_st).is_file():
+            arc_rels.append(extra_st)
 
     static_builders = {
         "title_000_ID_HQ_ps4": pat.build_title_000,
@@ -637,6 +641,7 @@ def cmd_build_all(args) -> int:
         "mode_027_ID_HQ_ps4": pat.build_mode_027,
         "setup_001_ID_HQ_ps4": pat.build_setup_001,
         "setup_002_ID_HQ_ps4": pat.build_setup_002,
+        "setup_006_ID_HQ_ps4": pat.build_setup_006,
         "setup_007_ID_HQ_ps4": pat.build_setup_007,
         "setup_008_ID_HQ_ps4": pat.build_setup_008,
         "setup_010_ID_HQ_ps4": pat.build_setup_010,
@@ -661,6 +666,7 @@ def cmd_build_all(args) -> int:
 
     nameplate_patterns = [
         ("cp_name_pl", re.compile(r"^ui\\tex\\jpn\\cp_name_pl\\cp_name_pl_(\d{3})_ID_HQ_ps4$", re.I), pat.build_cp_name_pl),
+        ("cp_name_army", re.compile(r"^ui\\tex\\jpn\\cp_name_army\\cp_name_army_(\d{3})_ID_HQ_ps4$", re.I), pat.build_cp_name_army),
         ("charasele_01", re.compile(r"^ui\\tex\\jpn\\charasele_01\\charasele_01_(\d{2})_ID_HQ_ps4$", re.I), pat.build_charasele_01),
         ("gallery_name_pl", re.compile(r"^ui\\tex\\jpn\\gallery_name_pl\\gallery_name_pl_(\d{3})_ID_HQ_ps4$", re.I), pat.build_gallery_name_pl),
         ("coin_name", re.compile(r"^ui\\tex\\jpn\\coin_name\\coins_name_(\d{3})_ID_HQ_ps4$", re.I), pat.build_coins_name),
@@ -690,8 +696,9 @@ def cmd_build_all(args) -> int:
                         cid = int(m.group(1))
                         ok = (
                             (gkey == "id_name_officer" and cid in pat.OFFICER_NAMES)
+                            or (gkey == "cp_name_army" and cid in pat.ARMY_NAMES)
                             or (gkey == "waza" and cid in pat.WAZA_NAMES)
-                            or (gkey not in ("id_name_officer", "waza") and cid in CHARACTER_NAMES)
+                            or (gkey not in ("id_name_officer", "cp_name_army", "waza") and cid in CHARACTER_NAMES)
                         )
                         if ok:
                             group_key = gkey
@@ -908,6 +915,21 @@ def export_payload(game_dir: Path, mod_root: Path, out_zip: Path) -> dict:
                 changed_names.append(me.name)
         if changed_names:
             arc_map[rel] = changed_names
+
+    # Include cp_name_army_023 & 024 blobs from representative stage ARCs so apply-payload --include-st injects all 25
+    for extra_st in ("st/st026/m026/m026_00.arc", "st/st028/m028/m028_41.arc"):
+        gp = game_rom / extra_st
+        mp = mod_rom / extra_st
+        if not (gp.is_file() and mp.is_file() and mp.stat().st_nlink == 1):
+            continue
+        ga = ArcV7.load(gp)
+        ma = ArcV7.load(mp)
+        g_tex = {e.name: e for e in ga.entries if e.type_hash == TEX_TYPE_HASH}
+        for me in ma.entries:
+            if me.type_hash == TEX_TYPE_HASH and "cp_name_army_" in me.name.lower() and me.name in g_tex and me.name not in tex_blobs:
+                m_raw = ma.get_decompressed(me)
+                if m_raw != ga.get_decompressed(g_tex[me.name]):
+                    tex_blobs[me.name] = m_raw
 
     name_to_id = {nm: f"tex_{i:04d}.bin" for i, nm in enumerate(sorted(tex_blobs))}
     manifest = {

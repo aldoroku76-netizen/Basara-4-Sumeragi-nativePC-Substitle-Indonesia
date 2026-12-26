@@ -50,6 +50,17 @@ def _load_waza_names() -> dict[int, list[str]]:
 WAZA_NAMES: dict[int, list[str]] = _load_waza_names()
 
 
+def _load_army_names() -> dict[int, dict[str, str]]:
+    import json
+    from pathlib import Path
+    p = Path(__file__).resolve().parent / "cp_name_army_25.json"
+    raw = json.loads(p.read_text(encoding="utf-8"))
+    return {int(k): v for k, v in raw.items()}
+
+
+ARMY_NAMES: dict[int, dict[str, str]] = _load_army_names()
+
+
 def _clear_full(im: Image.Image) -> Image.Image:
     return Image.new("RGBA", im.size, (0, 0, 0, 0))
 
@@ -119,14 +130,17 @@ def _sample_accent_color(im: Image.Image, max_x: int = 240) -> tuple[int, int, i
 
 
 def build_cp_name_pl(orig: Image.Image, cid: int) -> Image.Image:
-    """Horizontal nameplate centered at cx=160 inside x=[0..320] (Game UV crop)."""
+    """Horizontal nameplate centered at cx=160 inside x=[0..320] (Game UV crop).
+
+    Tightened to x=[66..254] (width=188, exact original Kanji window x=[73..248] on
+    Shibata Katsuie cp_name_pl_010) so long names never clip in battle speaker box.
+    """
     out = _clear_full(orig)
     names = CHARACTER_NAMES[cid]
-    # Right edge pulled left (300 -> 292) so long names clear weapon-tier Kanji icons cleanly
     row_boxes = [
-        (56, 8, 292, 56),
-        (56, 64, 292, 120),
-        (56, 126, 292, 184),
+        (66, 8, 254, 56),
+        (66, 64, 254, 120),
+        (66, 126, 254, 184),
     ]
     for idx, name in enumerate(names[: len(row_boxes)]):
         patch_box(
@@ -140,6 +154,29 @@ def build_cp_name_pl(orig: Image.Image, cid: int) -> Image.Image:
             vertical=False,
             align="center",
             pad=3,
+        )
+    return out
+
+
+def build_cp_name_army(orig: Image.Image, aid: int) -> Image.Image:
+    """4x8 grid of enemy/ally faction officers & generals (cp_name_army_000..024)."""
+    out = _clear_full(orig)
+    cells = ARMY_NAMES.get(aid, {})
+    for rc_key, label in cells.items():
+        r_s, c_s = rc_key.split(",")
+        r, c = int(r_s), int(c_s)
+        box = (c * 256 + 12, r * 64 + 8, (c + 1) * 256 - 12, (r + 1) * 64 - 8)
+        patch_box(
+            out,
+            box,
+            label,
+            font_path=FONT_SERIF,
+            fill=(255, 255, 255, 255),
+            stroke_fill=(8, 10, 16, 255),
+            stroke_ratio=0.09,
+            vertical=False,
+            align="center",
+            pad=4,
         )
     return out
 
@@ -1003,6 +1040,31 @@ def build_setup_002(orig: Image.Image) -> Image.Image:
     return out
 
 
+def build_setup_006(orig: Image.Image) -> Image.Image:
+    """Weapon/Shop Sort & Filter button prompts (並び替え [ / 項目変更 /), preserving borders, [ and /."""
+    out = _clear_rects(orig, [
+        (4, 130, 162, 174),
+        (4, 192, 162, 232),
+    ])
+    for box, txt in [
+        ((8, 132, 158, 172), "Urutkan"),
+        ((8, 194, 158, 230), "Filter"),
+    ]:
+        patch_box(
+            out,
+            box,
+            txt,
+            font_path=FONT_SANS,
+            fill=(248, 248, 252, 255),
+            stroke_fill=(8, 10, 16, 255),
+            stroke_ratio=0.11,
+            vertical=False,
+            align="left",
+            pad=3,
+        )
+    return out
+
+
 def build_setup_007(orig: Image.Image) -> Image.Image:
     out = _clear_rects(orig, [
         (0, 0, 320, 294),
@@ -1064,7 +1126,7 @@ def build_setup_007(orig: Image.Image) -> Image.Image:
     for rbox, sxy, rtxt, fg, st in ribbons:
         out = _fill_plate_patch(
             out, rbox, sxy, rtxt,
-            font_path=FONT_SANS, fill=fg, stroke_fill=st, stroke_ratio=0.08, pad=2,
+            font_path=FONT_SANS, fill=fg, stroke_fill=st, stroke_ratio=0.08, pad=6 if rtxt == "Penguat" else 2,
         )
     return out
 
@@ -1128,7 +1190,7 @@ def build_setup_008(orig: Image.Image) -> Image.Image:
             font_path=FONT_SERIF,
             fill=(255, 255, 255, 255),
             stroke_fill=(8, 10, 16, 255),
-            stroke_ratio=0.12,
+            stroke_ratio=0.14,
             vertical=False,
             pad=5,
         )
@@ -1206,10 +1268,10 @@ def build_setup_012(orig: Image.Image) -> Image.Image:
         (254, 552, 642, 616),
     ])
     items = [
-        ((4, 2, 252, 54), "Palu Hoki"),
-        ((4, 64, 252, 120), "Batu Asah"),
-        ((4, 128, 252, 184), "Baja"),
-        ((4, 192, 252, 248), "Koban"),
+        ((8, 2, 148, 54), "Palu"),
+        ((8, 64, 148, 120), "Asah"),
+        ((8, 128, 148, 184), "Baja"),
+        ((8, 192, 148, 248), "Koban"),
         ((68, 268, 186, 308), "Stok:"),
         ((4, 384, 252, 440), "Total"),
         ((4, 448, 252, 504), "Biaya"),
@@ -1238,7 +1300,7 @@ def build_setup_012(orig: Image.Image) -> Image.Image:
             stroke_fill=(8, 10, 16, 255),
             stroke_ratio=0.09,
             vertical=False,
-            align="left" if (box[0] >= 256 and txt in ("Asah", "Baja", "Palu")) or txt == "Stok:" else "center",
+            align="left" if (box[0] >= 256 and txt in ("Asah", "Baja", "Palu")) or txt in ("Stok:", "Palu", "Asah", "Baja", "Koban") else "center",
             pad=4,
         )
     # Ribbon badges on setup_012 preserve their ribbon background fill
