@@ -609,6 +609,32 @@ def cmd_validate(args) -> int:
         if st_overflow:
             errors.append(f"Bubble overflow count={st_overflow} in {args.st_dict}")
 
+    # Glued <COL>/</COL>/%s/%d/%u and multi-line Gallery movie title checks
+    _re_gpre = re.compile(r"[A-Za-z0-9,:;](?:<COL\b|%s|%d|%u)")
+    _re_gpost = re.compile(r"(?:</COL>|%s|%d|%u)[A-Za-z0-9]")
+    _re_gcom = re.compile(r"(?:</COL>|[A-Za-z]),[A-Za-z<]")
+    glue_errs = 0
+    for dg in dict_data.get("gmds", []):
+        gp = dg.get("gmd_path", "")
+        for s in dg.get("strings", []):
+            t = s.get("target", "")
+            if not isinstance(t, str) or not t:
+                continue
+            if _re_gpre.search(t) or _re_gpost.search(t) or _re_gcom.search(t):
+                glue_errs += 1
+            if gp == r"ui\msg\msg_gallery_movie_jpn":
+                vis = _visible_len(t.replace("\r\n", "").replace("\n", ""))
+                if "\n" in t or vis > 40:
+                    errors.append(f"msg_gallery_movie_jpn[{s.get('index')}]: must be 1 line <=40 chars (vis={vis}): {t!r}")
+    if getattr(args, "st_dict", None):
+        for row in st_data.get("items", []):
+            t = row.get("target", "")
+            if t and (_re_gpre.search(t) or _re_gpost.search(t) or _re_gcom.search(t)):
+                glue_errs += 1
+    print(f"  Glued tag/placeholder check: {glue_errs} hit(s)")
+    if glue_errs:
+        errors.append(f"Glued tag/placeholder spacing hits={glue_errs}")
+
     if errors or wm_hits or arc_wm_hits:
         return 1
     print("[PASS] Validation passed with 0 errors and 0 watermarks.")

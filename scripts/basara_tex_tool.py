@@ -230,10 +230,23 @@ def rgba_to_tex_blob(im: Image.Image, orig_blob: bytes) -> bytes:
             raise ValueError("Invalid DDS produced by texconv")
         fourcc = dds_data[84:88]
         hdr_len = 148 if fourcc == b"DX10" else 128
-        linear_blocks = dds_data[hdr_len:]
+        linear_blocks = bytearray(dds_data[hdr_len:])
+
+    # Normalize fully-transparent 4x4 BC3 alpha blocks to 0x00*8 (exact Capcom PS4 native format;
+    # prevents texconv's ff00499224499224 encoding artifact on zero-alpha regions).
+    arr_a = np.array(im.convert("RGBA"))[:, :, 3]
+    bw = max(1, (info["width"] + 3) // 4)
+    bh = max(1, (info["height"] + 3) // 4)
+    for by in range(bh):
+        py0, py1 = by * 4, min(info["height"], by * 4 + 4)
+        for bx in range(bw):
+            px0, px1 = bx * 4, min(info["width"], bx * 4 + 4)
+            if int(arr_a[py0:py1, px0:px1].max()) == 0:
+                off = (by * bw + bx) * 16
+                linear_blocks[off:off + 8] = b"\x00" * 8
 
     # Pad or match exact swizzled buffer
-    swizzled = swizzle_ps4_1d(linear_blocks, info["width"], info["height"], 16)
+    swizzled = swizzle_ps4_1d(bytes(linear_blocks), info["width"], info["height"], 16)
     expected_px = info["pixel_bytes"]
     if len(swizzled) != expected_px:
         # Handle mipmap textures gracefully by preserving original trailing mips or clamping mip_count=1
@@ -653,6 +666,9 @@ def cmd_build_all(args) -> int:
         "settei_006_ID_HQ_ps4": pat.build_settei_006,
         "stageselect_001_ID_HQ_ps4": pat.build_stageselect_001,
         "coins_001_ID_HQ_ps4": pat.build_coins_001,
+        "gallery_000_ID_HQ_ps4": pat.build_gallery_000,
+        "gallery_001_ID_HQ_ps4": pat.build_gallery_001,
+        "gallery_017_ID_HQ_ps4": pat.build_gallery_017,
         "kassen_000_ID_HQ_ps4": pat.build_kassen_000,
         "kassen_001_ID_HQ_ps4": pat.build_kassen_001,
         "result_000_ID_HQ_ps4": pat.build_result_000,

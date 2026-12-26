@@ -626,6 +626,10 @@ def build_pause_000(orig: Image.Image) -> Image.Image:
         (0, 570, 932, 632),
         (0, 634, 190, 694),
         (450, 634, 554, 694),
+        (946, 580, 992, 622),
+        (952, 642, 1016, 694),
+        (8, 786, 74, 856),
+        (86, 786, 152, 856),
     ])
     gold_glow = (255, 200, 75, 210)
     rows_pair = [
@@ -670,6 +674,10 @@ def build_pause_000(orig: Image.Image) -> Image.Image:
         ((568, 574, 926, 624), "Bingo Buronan"),
         ((4, 638, 186, 690), "Kartu Game"),
         ((456, 638, 548, 690), "Off"),
+        ((948, 582, 990, 620), "x"),
+        ((954, 644, 1014, 692), "Poin"),
+        ((10, 790, 72, 847), "Mng"),
+        ((88, 790, 150, 847), "Klh"),
     ]
     for box, txt in sub_items:
         patch_box(
@@ -776,21 +784,21 @@ def build_mode_006(orig: Image.Image) -> Image.Image:
     """Bottom currency/material bar (money_ps4 on Result & Map), aligned to exact original ink y=472..505."""
     out = _clear_rects(orig, [(0, 456, 856, 512)])
     for box, txt in [
-        ((10, 466, 128, 510), "Koban"),
-        ((152, 466, 308, 510), "Inro Penguat"),
-        ((330, 466, 418, 510), "Asah"),
-        ((440, 466, 528, 510), "Baja"),
-        ((550, 466, 684, 510), "Palu"),
-        ((800, 466, 848, 510), "x"),
+        ((10, 468, 128, 508), "Koban"),
+        ((152, 468, 308, 508), "Inro Penguat"),
+        ((330, 468, 418, 508), "Asah"),
+        ((440, 468, 528, 508), "Baja"),
+        ((550, 468, 684, 508), "Palu"),
+        ((800, 468, 848, 508), "x"),
     ]:
         patch_box(
             out,
             box,
             txt,
             font_path=FONT_SANS,
-            fill=(240, 236, 222, 255),
-            stroke_fill=(8, 10, 16, 255),
-            stroke_ratio=0.10,
+            fill=(248, 244, 232, 255),
+            stroke_fill=(12, 14, 20, 255),
+            stroke_ratio=0.07,
             vertical=False,
             align="left" if txt in ("Asah", "Baja", "Palu") else "center",
             pad=4,
@@ -912,31 +920,31 @@ def build_mode_014(orig: Image.Image) -> Image.Image:
         (0, 954, 560, 1024),
     ])
     right_items = [
-        ((770, 6, 958, 60), "Hadiah", (245, 245, 248, 255)),
-        ((770, 68, 938, 122), "Hadiah", (245, 245, 248, 255)),
-        ((768, 128, 896, 186), "Peringkat", (245, 245, 248, 255)),
-        ((768, 188, 936, 232), "Bonus", (245, 245, 248, 255)),
-        ((772, 237, 964, 281), "Kesulitan", (245, 245, 248, 255)),
-        ((978, 240, 1020, 278), "Ten", (245, 245, 248, 255)),
-        ((768, 288, 864, 336), "Normal", (245, 245, 248, 255)),
-        ((868, 288, 996, 336), "Sulit", (245, 245, 248, 255)),
-        ((768, 338, 864, 386), "Ekstrem", (245, 245, 248, 255)),
-        ((868, 338, 996, 386), "Basara", (245, 245, 248, 255)),
-        ((772, 394, 956, 440), "Shogun", (255, 232, 130, 255)),
-        ((772, 452, 936, 500), "Daimyo", (245, 245, 248, 255)),
-        ((772, 512, 892, 562), "Samurai", (245, 245, 248, 255)),
-        ((906, 512, 1014, 562), "Ashigaru", (245, 245, 248, 255)),
-        ((772, 572, 892, 620), "Kapten", (245, 245, 248, 255)),
-        ((906, 572, 1014, 620), "Ronin", (245, 245, 248, 255)),
-        ((2, 704, 198, 762), "Daftar Hadiah", (255, 255, 255, 255)),
-        ((204, 704, 566, 762), "Bingo Buronan", (255, 255, 255, 255)),
-        ((594, 708, 744, 752), "Aksi Partner", (255, 255, 255, 255)),
-        ((748, 704, 830, 762), "Auto", (255, 255, 255, 255)),
-        ((834, 704, 932, 762), "Perintah", (255, 255, 255, 255)),
-        ((4, 956, 194, 1020), "Daftar Hadiah", (240, 240, 244, 255)),
-        ((198, 956, 558, 1020), "Bingo Buronan", (240, 240, 244, 255)),
+        ((770, 6, 958, 60), "Hadiah", (245, 245, 248, 255), 40, 5),
+        ((770, 68, 938, 122), "Hadiah", (245, 245, 248, 255), 40, 5),
+        ((768, 128, 896, 182), "Peringkat", (245, 245, 248, 255), 34, 5),
+        ((768, 184, 936, 222), "Bonus", (245, 245, 248, 255), 30, 4),
+        ((772, 237, 964, 281), "Kesulitan", (245, 245, 248, 255), 36, 5),
+        ((970, 237, 1020, 281), "Ten", (245, 245, 248, 255), 26, 2),
+        ((768, 290, 864, 334), "Normal", (245, 245, 248, 255), 24, 4),
+        ((870, 290, 996, 334), "Sulit", (245, 245, 248, 255), 24, 4),
+        ((768, 340, 864, 384), "Ekstrem", (245, 245, 248, 255), 24, 4),
+        ((870, 340, 996, 384), "Basara", (245, 245, 248, 255), 24, 4),
+        ((772, 394, 956, 440), "Shogun", (255, 232, 130, 255), 36, 5),
+        ((772, 452, 936, 500), "Daimyo", (245, 245, 248, 255), 36, 5),
+        ((772, 512, 892, 562), "Samurai", (245, 245, 248, 255), 30, 5),
+        ((906, 512, 1014, 562), "Ashigaru", (245, 245, 248, 255), 30, 5),
+        ((772, 572, 892, 620), "Kapten", (245, 245, 248, 255), 30, 5),
+        ((906, 572, 1014, 620), "Ronin", (245, 245, 248, 255), 30, 5),
+        ((8, 704, 198, 762), "Daftar Hadiah", (255, 255, 255, 255), 34, 5),
+        ((204, 704, 566, 762), "Bingo Buronan", (255, 255, 255, 255), 36, 5),
+        ((594, 708, 744, 752), "Aksi Partner", (255, 255, 255, 255), 28, 5),
+        ((748, 704, 830, 762), "Auto", (255, 255, 255, 255), 30, 5),
+        ((834, 704, 932, 762), "Perintah", (255, 255, 255, 255), 30, 5),
+        ((8, 956, 194, 1020), "Daftar Hadiah", (240, 240, 244, 255), 34, 5),
+        ((198, 956, 558, 1020), "Bingo Buronan", (240, 240, 244, 255), 36, 5),
     ]
-    for box, txt, col in right_items:
+    for box, txt, col, mpx, pad_v in right_items:
         patch_box(
             out,
             box,
@@ -944,9 +952,10 @@ def build_mode_014(orig: Image.Image) -> Image.Image:
             font_path=FONT_SANS,
             fill=col,
             stroke_fill=(8, 10, 16, 255),
-            stroke_ratio=0.15 if txt in ("Hadiah", "Kesulitan") else 0.11,
+            stroke_ratio=0.14 if txt in ("Hadiah", "Kesulitan") else 0.10,
+            max_font_px=mpx,
             vertical=False,
-            pad=5,
+            pad=pad_v,
         )
     return out
 
@@ -959,9 +968,9 @@ def build_mode_018(orig: Image.Image) -> Image.Image:
         (6, 442, 168, 486),
         "Ganti",
         font_path=FONT_SERIF,
-        fill=(248, 248, 252, 255),
-        stroke_fill=(8, 10, 16, 255),
-        stroke_ratio=0.12,
+        fill=(250, 250, 254, 255),
+        stroke_fill=(10, 12, 18, 255),
+        stroke_ratio=0.07,
         vertical=False,
         align="left",
         pad=4,
@@ -1074,8 +1083,8 @@ def build_setup_006(orig: Image.Image) -> Image.Image:
         (4, 192, 162, 232),
     ])
     for box, txt in [
-        ((8, 132, 158, 172), "Urutkan"),
-        ((8, 194, 158, 230), "Filter"),
+        ((8, 132, 148, 172), "Urutkan"),
+        ((8, 194, 152, 230), "Filter"),
     ]:
         patch_box(
             out,
@@ -1291,22 +1300,24 @@ def build_setup_012(orig: Image.Image) -> Image.Image:
     out = _clear_rects(orig, [
         (0, 0, 254, 652),
         (254, 0, 502, 244),
+        (316, 244, 508, 330),
         (0, 696, 512, 764),
         (254, 552, 642, 616),
     ])
     items = [
         ((8, 2, 148, 54), "Palu"),
-        ((8, 64, 148, 120), "Asah"),
-        ((8, 128, 148, 184), "Baja"),
-        ((8, 192, 148, 248), "Koban"),
+        ((88, 66, 210, 118), "Asah"),
+        ((88, 130, 210, 182), "Baja"),
+        ((88, 194, 210, 246), "Koban"),
         ((68, 268, 186, 308), "Stok:"),
         ((4, 384, 252, 440), "Total"),
         ((4, 448, 252, 504), "Biaya"),
         ((4, 512, 252, 568), "Item Didapat"),
-        ((4, 574, 252, 644), "MULAI"),
-        ((264, 20, 348, 60), "Asah"),
-        ((264, 99, 348, 140), "Baja"),
-        ((264, 179, 360, 219), "Palu"),
+        ((8, 574, 248, 636), "MULAI"),
+        ((264, 20, 352, 60), "Asah"),
+        ((264, 99, 352, 140), "Baja"),
+        ((264, 179, 368, 219), "Palu"),
+        ((322, 248, 502, 326), "Buang"),
         ((258, 560, 344, 610), "Kuat"),
         ((350, 560, 438, 610), "Gabung"),
         ((444, 560, 524, 610), "???"),
@@ -1618,6 +1629,102 @@ def build_coins_001(orig: Image.Image) -> Image.Image:
         vertical=False,
         pad=6,
     )
+    return out
+
+
+def build_gallery_000(orig: Image.Image) -> Image.Image:
+    """Main Gallery headers & menu items (preserving 1st..40th and 0..9 digits untouched)."""
+    out = _clear_rects(orig, [
+        (56, 0, 446, 734),
+        (526, 12, 1014, 788),
+        (968, 836, 1496, 1016),
+        (10, 918, 260, 1002),
+    ])
+    gold_glow = (255, 200, 75, 200)
+    glow_items = [
+        ((92, 4, 412, 86), "Panglima"),
+        ((100, 100, 410, 174), "Video"),
+        ((100, 184, 410, 266), "Musik"),
+        ((100, 274, 410, 362), "Rekor"),
+        ((90, 372, 430, 452), "Koleksi"),
+        ((90, 458, 430, 536), "Senjata"),
+        ((90, 550, 430, 626), "Inskripsi"),
+        ((60, 638, 444, 720), "Kartu Laga"),
+        ((972, 840, 1490, 920), "Kartu BGM"),
+        ((972, 932, 1490, 1010), "Bingo Buronan"),
+    ]
+    for box, txt in glow_items:
+        patch_box(
+            out, box, txt,
+            font_path=FONT_SERIF, fill=(255, 255, 255, 255),
+            stroke_fill=(12, 10, 8, 255), stroke_ratio=0.08,
+            glow_color=gold_glow, glow_radius=3.5, vertical=False, pad=5,
+        )
+    plain_items = [
+        ((560, 14, 960, 68), "Profil Panglima"),
+        ((580, 96, 940, 140), "Video"),
+        ((620, 174, 900, 224), "Musik"),
+        ((620, 254, 900, 304), "Rekor"),
+        ((580, 336, 940, 380), "Koleksi"),
+        ((620, 416, 900, 464), "Senjata"),
+        ((620, 496, 900, 542), "Inskripsi"),
+        ((560, 574, 960, 624), "Kartu Laga"),
+        ((560, 652, 960, 704), "Kartu BGM"),
+        ((528, 734, 1012, 784), "Bingo Buronan"),
+        ((14, 922, 254, 998), "Galeri"),
+    ]
+    for box, txt in plain_items:
+        patch_box(
+            out, box, txt,
+            font_path=FONT_SERIF, fill=(245, 245, 248, 255),
+            stroke_fill=(8, 10, 16, 255), stroke_ratio=0.09,
+            vertical=False, pad=4,
+        )
+    return out
+
+
+def build_gallery_001(orig: Image.Image) -> Image.Image:
+    """Gallery Battle Record stats labels (preserving << arrows at x>=1953)."""
+    out = _clear_rects(orig, [
+        (1804, 1602, 1940, 1690),
+        (1738, 1698, 1940, 1786),
+    ])
+    for box, txt in [
+        ((1806, 1604, 1938, 1646), "Jml Lagu"),
+        ((1806, 1650, 1938, 1688), "Kartu"),
+        ((1740, 1700, 1938, 1738), "Jml Video"),
+        ((1806, 1746, 1938, 1784), "Kesulitan"),
+    ]:
+        patch_box(
+            out, box, txt,
+            font_path=FONT_SANS, fill=(245, 245, 248, 255),
+            stroke_fill=(8, 10, 16, 255), stroke_ratio=0.09,
+            vertical=False, align="right", pad=3,
+        )
+    return out
+
+
+def build_gallery_017(orig: Image.Image) -> Image.Image:
+    """Gallery Movie category/sort tabs (preserving outer [ and ] brackets)."""
+    out = _clear_rects(orig, [
+        (24, 4, 344, 187),
+        (392, 4, 712, 91),
+    ])
+    items = [
+        ((26, 5, 342, 42), "Urutan Panglima"),
+        ((26, 53, 342, 90), "Ending Sengoku"),
+        ((26, 101, 342, 138), "Ending Drama"),
+        ((26, 149, 342, 186), "Ending Anime"),
+        ((394, 5, 710, 42), "Drama Rival"),
+        ((394, 53, 710, 90), "Relay Pawai"),
+    ]
+    for box, txt in items:
+        patch_box(
+            out, box, txt,
+            font_path=FONT_SANS, fill=(245, 245, 248, 255),
+            stroke_fill=(8, 10, 16, 255), stroke_ratio=0.09,
+            vertical=False, align="center", pad=3,
+        )
     return out
 
 

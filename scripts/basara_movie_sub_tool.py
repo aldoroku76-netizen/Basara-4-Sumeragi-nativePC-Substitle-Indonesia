@@ -538,8 +538,35 @@ def _build_ass(cues: list[dict], out_ass: Path) -> None:
     out_ass.write_text("".join(lines), encoding="utf-8")
 
 
+def sync_movie_non_mp4(game_dir: Path, mod_root: Path) -> int:
+    """Hardlink all non-.mp4 files (e.g. RenderTargetTexture_ps4.rtex, *.sfk) into mod movie dir."""
+    src_dir = game_dir.resolve() / "nativePS4" / "movie"
+    dst_dir = mod_root.resolve() / "nativePS4" / "movie"
+    if not src_dir.is_dir():
+        return 0
+    if dst_dir.resolve().is_relative_to(game_dir.resolve()):
+        raise RuntimeError("Refusing to write inside game/!")
+    dst_dir.mkdir(parents=True, exist_ok=True)
+    linked = 0
+    for p in sorted(src_dir.iterdir()):
+        if not p.is_file() or p.suffix.lower() == ".mp4":
+            continue
+        dst = dst_dir / p.name
+        if dst.exists():
+            try:
+                if dst.stat().st_ino == p.stat().st_ino and dst.stat().st_size == p.stat().st_size:
+                    linked += 1
+                    continue
+            except OSError:
+                pass
+            dst.unlink()
+        os.link(p, dst)
+        linked += 1
+    return linked
+
+
 def apply_movie_subtitles(game_dir: Path, mod_root: Path, progress_cb=None) -> dict:
-    """Apply Indonesian movie subtitles via GPU NVENC (fallback libx264); hardlink unsubtitled MP4s."""
+    """Apply Indonesian movie subtitles via GPU NVENC (fallback libx264); hardlink unsubtitled MP4s and non-MP4 assets."""
     t0 = time.perf_counter()
     ffmpeg_bin = find_ffmpeg()
     if not ffmpeg_bin:
@@ -568,6 +595,7 @@ def apply_movie_subtitles(game_dir: Path, mod_root: Path, progress_cb=None) -> d
     _emit(2, f"Encoder: {enc_name} | Preparing {len(mp4s)} cutscenes...")
     encoded_cnt = 0
     linked_cnt = 0
+    non_mp4_linked = sync_movie_non_mp4(game_dir, mod_root)
     to_encode: list[Path] = []
 
     for p in mp4s:
@@ -653,6 +681,7 @@ def apply_movie_subtitles(game_dir: Path, mod_root: Path, progress_cb=None) -> d
         "total_movies": len(mp4s),
         "encoded_movies": encoded_cnt,
         "hardlinked_movies": linked_cnt,
+        "non_mp4_linked": non_mp4_linked,
         "duration_sec": round(dt, 2),
     }
     (mod_root / ".movie_patch_stamp.json").write_text(json.dumps(stamp, indent=2), encoding="utf-8")

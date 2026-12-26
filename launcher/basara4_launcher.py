@@ -5538,6 +5538,18 @@ class Launcher(tk.Tk):
 
         # 5th mount: Indonesian cutscene/movie subtitles when built locally under mods/lang_id/nativePS4/movie/
         if mod_movie.is_dir() and any(mod_movie.glob("*.mp4")):
+            if game_dir:
+                game_movie = Path(game_dir) / "nativePS4" / "movie"
+                if game_movie.is_dir():
+                    for item in sorted(game_movie.iterdir()):
+                        if not item.is_file() or item.suffix.lower() == ".mp4":
+                            continue
+                        dst = mod_movie / item.name
+                        if not dst.exists():
+                            try:
+                                os.link(item, dst)
+                            except OSError as e:
+                                log_debug(f"Movie non-mp4 sync warning for {item.name}: {e}")
             mount_args += ["--mount", f"/app0/nativePS4/movie={mod_movie.resolve()}"]
 
         log_launch(f"Game language mode: Indonesia (ID) | mounts_count={len(mount_args)//2} | mounts={mount_args}")
