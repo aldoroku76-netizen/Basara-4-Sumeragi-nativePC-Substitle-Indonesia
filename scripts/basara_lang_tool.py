@@ -1164,28 +1164,53 @@ def cmd_audit_cjk(args) -> int:
     return 1 if wm_hits > 0 else 0
 
 
+def _is_meaningful_jp(txt: str) -> bool:
+    clean = TAG_RE.sub("", txt).strip()
+    if not clean:
+        return False
+    return bool(re.search(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fffA-Za-z0-9]", clean))
+
+
 def cmd_audit_blank_vreq(args) -> int:
-    """Audit st_id.json (and optionally pl_id.json / dictionary_id.json) for blank <VREQ>, non-ASCII, CJK, overflow."""
+    """Audit st_id.json (and optionally pl_id.json / dictionary_id.json / rom/st/) for blank/stacked/collapsed <VREQ>."""
+    vreq_split_re = re.compile(r"(<VREQ\s+[^>]+>)")
+    stacked_vreq_re = re.compile(r"<VREQ\s+[^>]+>\s*<VREQ\s+[^>]+>")
+
     def _audit_flat(path: Path, max_lim: int, label: str) -> int:
         d = json.loads(path.read_text(encoding="utf-8"))
         items = d.get("items", [])
-        blank_vreq = non_ascii = tag_mismatch = cjk = over_lim = max_vis = 0
+        blank_vreq = collapsed_seg = non_ascii = tag_mismatch = cjk = over_lim = max_vis = stacked = 0
         samples: list[str] = []
         for it in items:
             s = it["source"]
             t = it.get("target", "")
             if FMT_AND_TAG_RE.findall(t) != FMT_AND_TAG_RE.findall(s):
                 tag_mismatch += 1
-                if len(samples) < 5:
+                if len(samples) < 8:
                     samples.append(f"TAG: {s[:45]!r} -> {t[:45]!r}")
-            segs = re.split(r"(<VREQ\s+[^>]+>)", t)
-            for idx in range(1, len(segs), 2):
-                after = segs[idx + 1] if idx + 1 < len(segs) else ""
-                if not after.strip():
-                    blank_vreq += 1
-                    if len(samples) < 8:
-                        samples.append(f"BLANK_VREQ: {t[:60]!r}")
-                    break
+            if stacked_vreq_re.search(t):
+                stacked += 1
+                if len(samples) < 8:
+                    samples.append(f"STACKED: {t[:65]!r}")
+            s_segs = vreq_split_re.split(s)
+            t_segs = vreq_split_re.split(t)
+            if len(s_segs) == len(t_segs):
+                for idx in range(0, len(s_segs), 2):
+                    sj = s_segs[idx]
+                    ti = t_segs[idx]
+                    if _is_meaningful_jp(sj):
+                        ti_clean = TAG_RE.sub("", ti).strip()
+                        sj_clean = TAG_RE.sub("", sj).strip()
+                        if not ti_clean:
+                            blank_vreq += 1
+                            if len(samples) < 8:
+                                samples.append(f"BLANK_SEG[{idx // 2}]: {s[:45]!r} -> {t[:45]!r}")
+                            break
+                        if len(sj_clean) >= 12 and (len(ti_clean) <= 4 or ti_clean in ("...", "..", ".")):
+                            collapsed_seg += 1
+                            if len(samples) < 8:
+                                samples.append(f"COLLAPSED[{idx // 2}]: {sj_clean[:40]!r} -> {ti_clean!r}")
+                            break
             if any(ord(ch) > 127 for ch in t):
                 non_ascii += 1
             if CJK_RE.search(t):
@@ -1196,10 +1221,10 @@ def cmd_audit_blank_vreq(args) -> int:
                 over_lim += 1
         print(f"=== Audit {label} ({path.name}) ===")
         print(f"  Items={len(items):,} | max_vis={max_vis} (limit {max_lim}) | over_limit={over_lim}")
-        print(f"  blank_vreq={blank_vreq} | tag_mismatch={tag_mismatch} | non_ascii={non_ascii} | cjk={cjk}")
+        print(f"  blank_vreq={blank_vreq} | stacked={stacked} | collapsed_seg={collapsed_seg} | tag_mismatch={tag_mismatch} | non_ascii={non_ascii} | cjk={cjk}")
         for sm in samples:
             print(" ", sm)
-        return 1 if (blank_vreq or tag_mismatch or non_ascii or cjk or over_lim) else 0
+        return 1 if (blank_vreq or stacked or collapsed_seg or tag_mismatch or non_ascii or cjk or over_lim) else 0
 
     def _audit_ui(path: Path, max_lim: int) -> int:
         d = json.loads(path.read_text(encoding="utf-8"))
@@ -1212,7 +1237,7 @@ def cmd_audit_blank_vreq(args) -> int:
                 if not isinstance(t, str) or not t.strip():
                     continue
                 total += 1
-                segs = re.split(r"(<VREQ\s+[^>]+>)", t)
+                segs = vreq_split_re.split(t)
                 for idx in range(1, len(segs), 2):
                     if not (segs[idx + 1] if idx + 1 < len(segs) else "").strip():
                         blank_vreq += 1
@@ -1234,6 +1259,61 @@ def cmd_audit_blank_vreq(args) -> int:
         print(f"  blank_vreq={blank_vreq} | non_ascii={non_ascii} | cjk={cjk}")
         return 1 if (blank_vreq or non_ascii or cjk or over_lim or skill_over3) else 0
 
+    def _audit_st_arcs(mod_st_dir: Path) -> int:
+        orig_st_dir = NATIVE_DEFAULT / "rom" / "st"
+        arcs_checked = stacked = blank_seg = tag_mis = collapsed = 0
+        samples: list[str] = []
+        for mp in sorted(mod_st_dir.rglob("*.arc")):
+            if mp.is_symlink() or mp.stat().st_nlink > 1:
+                continue
+            rel = mp.relative_to(mod_st_dir)
+            op = orig_st_dir / rel
+            if not op.is_file():
+                continue
+            am = ArcV7.load(mp)
+            ao = ArcV7.load(op)
+            arcs_checked += 1
+            for em, eo in zip(am.entries, ao.entries):
+                if em.type_hash != GMD_TYPE_HASH:
+                    continue
+                gm = GmdV2.parse(am.get_decompressed(em))
+                go = GmdV2.parse(ao.get_decompressed(eo))
+                for idx, (so, sm) in enumerate(zip(go.strings, gm.strings)):
+                    if "<VREQ" not in so:
+                        continue
+                    if stacked_vreq_re.search(sm):
+                        stacked += 1
+                        if len(samples) < 6:
+                            samples.append(f"ARC_STACKED {rel}#{idx}: {sm[:60]!r}")
+                    to = vreq_split_re.findall(so)
+                    tm = vreq_split_re.findall(sm)
+                    if to != tm:
+                        tag_mis += 1
+                        if len(samples) < 6:
+                            samples.append(f"ARC_TAG {rel}#{idx}")
+                        continue
+                    po = vreq_split_re.split(so)
+                    pm = vreq_split_re.split(sm)
+                    for si in range(0, len(po), 2):
+                        if _is_meaningful_jp(po[si]):
+                            pm_clean = TAG_RE.sub("", pm[si]).strip()
+                            po_clean = TAG_RE.sub("", po[si]).strip()
+                            if not pm_clean:
+                                blank_seg += 1
+                                if len(samples) < 6:
+                                    samples.append(f"ARC_BLANK {rel}#{idx}[{si // 2}]: {sm[:55]!r}")
+                                break
+                            if len(po_clean) >= 12 and (len(pm_clean) <= 4 or pm_clean in ("...", "..", ".")):
+                                collapsed += 1
+                                if len(samples) < 6:
+                                    samples.append(f"ARC_COLLAPSED {rel}#{idx}[{si // 2}]: {po_clean[:35]!r} -> {pm_clean!r}")
+                                break
+        print(f"=== Audit ST ARCs ({mod_st_dir}) ===")
+        print(f"  ARCs={arcs_checked:,} | stacked={stacked} | blank_seg={blank_seg} | collapsed={collapsed} | tag_mismatch={tag_mis}")
+        for sm in samples:
+            print(" ", sm)
+        return 1 if (stacked or blank_seg or collapsed or tag_mis) else 0
+
     rc = 0
     if args.st_dict:
         rc |= _audit_flat(Path(args.st_dict), 38, "ST")
@@ -1241,6 +1321,8 @@ def cmd_audit_blank_vreq(args) -> int:
         rc |= _audit_flat(Path(args.pl_dict), 48, "PL")
     if getattr(args, "ui_dict", None):
         rc |= _audit_ui(Path(args.ui_dict), 48)
+    if getattr(args, "verify_st_dir", None):
+        rc |= _audit_st_arcs(Path(args.verify_st_dir))
     return rc
 
 
@@ -1305,6 +1387,7 @@ def main():
     p_abv.add_argument("--st-dict", required=True)
     p_abv.add_argument("--pl-dict", default=None)
     p_abv.add_argument("--ui-dict", default=None)
+    p_abv.add_argument("--verify-st-dir", default=None)
     p_abv.set_defaults(func=cmd_audit_blank_vreq)
 
     args = p.parse_args()

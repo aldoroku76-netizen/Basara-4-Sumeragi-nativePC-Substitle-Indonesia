@@ -141,17 +141,17 @@ def _sample_accent_color(im: Image.Image, max_x: int = 240) -> tuple[int, int, i
 
 
 def build_cp_name_pl(orig: Image.Image, cid: int) -> Image.Image:
-    """Horizontal nameplate centered at cx=160 inside x=[0..320] (Game UV crop).
+    """Horizontal nameplate centered at cx=153 inside x=[0..320] (Game UV crop).
 
-    Tightened to x=[66..254] (width=188, exact original Kanji window x=[73..248] on
-    Shibata Katsuie cp_name_pl_010) so long names never clip in battle speaker box.
+    Tightened to x=[66..240] (width=174) so long names never clip or touch the weapon rank
+    icon on the right in battle speaker / preparation plates.
     """
     out = _clear_full(orig)
     names = CHARACTER_NAMES[cid]
     row_boxes = [
-        (66, 8, 254, 56),
-        (66, 64, 254, 120),
-        (66, 126, 254, 184),
+        (66, 8, 240, 56),
+        (66, 64, 240, 120),
+        (66, 126, 240, 184),
     ]
     for idx, name in enumerate(names[: len(row_boxes)]):
         patch_box(
@@ -161,10 +161,13 @@ def build_cp_name_pl(orig: Image.Image, cid: int) -> Image.Image:
             font_path=FONT_SERIF,
             fill=(255, 255, 255, 255),
             stroke_fill=(8, 10, 16, 255),
-            stroke_ratio=0.09,
+            stroke_ratio=0.10,
+            drop_shadow=True,
+            shadow_offset=(1, 2),
+            shadow_blur=1.5,
             vertical=False,
             align="center",
-            pad=3,
+            pad=4,
         )
     return out
 
@@ -806,6 +809,27 @@ def build_mode_006(orig: Image.Image) -> Image.Image:
     return out
 
 
+def build_hud_023(orig: Image.Image) -> Image.Image:
+    """Battle buff pop-up atlas (hud_023): replace '体力' (27,74,164,116) -> crisp 'HP'."""
+    out = _clear_rects(orig, [(20, 68, 174, 122)])
+    patch_box(
+        out,
+        (24, 70, 170, 120),
+        "HP",
+        font_path=FONT_SERIF,
+        fill=(255, 255, 255, 255),
+        stroke_fill=(6, 8, 14, 255),
+        stroke_ratio=0.14,
+        drop_shadow=True,
+        shadow_offset=(2, 2),
+        shadow_blur=1.5,
+        vertical=False,
+        align="center",
+        pad=4,
+    )
+    return out
+
+
 def build_mode_009(orig: Image.Image) -> Image.Image:
     # Clear transparent text regions while preserving panels, arrows (left of x=60, y=880..932),
     # silver arrow badge frames (x=832..1020, y=618..754), and 1/2/3 seals at bottom
@@ -851,14 +875,18 @@ def build_mode_009(orig: Image.Image) -> Image.Image:
         ((800, 926, 1004, 998), "Atur Dialog"),
     ]
     for box, txt in items:
+        is_hdr = txt in ("Ganti Panglima", "Tukar Hadiah", "Kartu & BGM")
         patch_box(
             out,
             box,
             txt,
             font_path=FONT_SANS,
-            fill=(245, 245, 248, 255),
-            stroke_fill=(8, 10, 16, 255),
-            stroke_ratio=0.12,
+            fill=(248, 248, 252, 255) if is_hdr else (245, 245, 248, 255),
+            stroke_fill=(6, 8, 14, 255) if is_hdr else (8, 10, 16, 255),
+            stroke_ratio=0.15 if is_hdr else 0.12,
+            drop_shadow=is_hdr,
+            shadow_offset=(1, 2),
+            shadow_blur=1.5,
             vertical=False,
             pad=4,
         )
@@ -945,14 +973,18 @@ def build_mode_014(orig: Image.Image) -> Image.Image:
         ((198, 956, 558, 1020), "Bingo Buronan", (240, 240, 244, 255), 36, 5),
     ]
     for box, txt, col, mpx, pad_v in right_items:
+        is_hdr = txt in ("Hadiah", "Kesulitan")
         patch_box(
             out,
             box,
             txt,
             font_path=FONT_SANS,
             fill=col,
-            stroke_fill=(8, 10, 16, 255),
-            stroke_ratio=0.14 if txt in ("Hadiah", "Kesulitan") else 0.10,
+            stroke_fill=(6, 8, 14, 255) if is_hdr else (8, 10, 16, 255),
+            stroke_ratio=0.15 if is_hdr else 0.10,
+            drop_shadow=is_hdr,
+            shadow_offset=(1, 2),
+            shadow_blur=1.5,
             max_font_px=mpx,
             vertical=False,
             pad=pad_v,
@@ -1083,7 +1115,7 @@ def build_setup_006(orig: Image.Image) -> Image.Image:
         (4, 192, 162, 232),
     ])
     for box, txt in [
-        ((8, 132, 148, 172), "Urutkan"),
+        ((8, 134, 130, 170), "Urutkan"),
         ((8, 194, 152, 230), "Filter"),
     ]:
         patch_box(
@@ -1108,7 +1140,7 @@ def build_setup_007(orig: Image.Image) -> Image.Image:
         (760, 64, 898, 174),
         (728, 200, 892, 314),
         (898, 0, 1024, 260),
-        (392, 432, 594, 496),
+        (412, 432, 562, 478),
     ])
     items = [
         ((2, 2, 158, 48), "Tipe Senjata"),
@@ -1130,39 +1162,44 @@ def build_setup_007(orig: Image.Image) -> Image.Image:
         ((900, 68, 1018, 124), "Disk 20%"),
         ((900, 132, 1018, 188), "Disk 50%"),
         ((900, 196, 1018, 254), "Gratis"),
-        ((396, 434, 588, 490), "Pilih Banyak"),
+        ((416, 435, 556, 475), "Pilih Semua"),
     ]
     for box, txt in items:
+        is_sel = txt == "Pilih Semua"
         patch_box(
             out,
             box,
             txt,
             font_path=FONT_SANS,
-            fill=(245, 245, 248, 255),
-            stroke_fill=(8, 10, 16, 255),
-            stroke_ratio=0.09,
+            fill=(248, 248, 252, 255) if is_sel else (245, 245, 248, 255),
+            stroke_fill=(6, 8, 14, 255) if is_sel else (8, 10, 16, 255),
+            stroke_ratio=0.11 if is_sel else 0.09,
+            drop_shadow=is_sel,
+            shadow_offset=(1, 1),
+            shadow_blur=1.2,
             vertical=False,
-            pad=2,
+            pad=4 if is_sel else 2,
         )
-    # Paint ribbon & pill button interiors preserving colored backgrounds
+    # Paint ribbon & pill button interiors preserving exact original colored backgrounds
     ribbons = [
-        ((362, 6, 488, 52), (370, 28), "Bahan", (255, 255, 255, 255), (10, 12, 18, 255)),
-        ((362, 70, 488, 116), (370, 92), "Terpasang", (255, 255, 255, 255), (10, 12, 18, 255)),
-        ((362, 134, 488, 180), (370, 156), "Dasar", (255, 255, 255, 255), (10, 12, 18, 255)),
-        ((524, 6, 634, 52), (534, 28), "Bongkar", (255, 255, 255, 255), (10, 12, 18, 255)),
-        ((524, 70, 634, 116), (534, 92), "Perkuat", (255, 255, 255, 255), (10, 12, 18, 255)),
-        ((524, 134, 634, 180), (534, 156), "Didapat", (255, 255, 255, 255), (10, 12, 18, 255)),
-        ((296, 322, 404, 364), (300, 340), "Semua", (20, 22, 26, 255), (245, 245, 245, 180)),
-        ((422, 322, 530, 364), (428, 340), "Senjata", (20, 22, 26, 255), (245, 245, 245, 180)),
-        ((548, 322, 654, 364), (554, 340), "Penguat", (20, 22, 26, 255), (245, 245, 245, 180)),
-        ((296, 382, 404, 424), (300, 400), "Kartu", (20, 22, 26, 255), (245, 245, 245, 180)),
-        ((422, 382, 530, 424), (428, 400), "BGM", (20, 22, 26, 255), (245, 245, 245, 180)),
-        ((548, 382, 656, 424), (554, 400), "Dialog", (20, 22, 26, 255), (245, 245, 245, 180)),
+        ((362, 6, 488, 52), (370, 28), "Bahan", (255, 255, 255, 255), (10, 12, 18, 255), None),
+        ((362, 70, 488, 116), (370, 92), "Terpasang", (255, 255, 255, 255), (10, 12, 18, 255), None),
+        ((362, 134, 488, 180), (370, 156), "Dasar", (255, 255, 255, 255), (10, 12, 18, 255), None),
+        ((524, 6, 634, 52), (534, 28), "Bongkar", (255, 255, 255, 255), (10, 12, 18, 255), None),
+        ((524, 70, 634, 116), (534, 92), "Perkuat", (255, 255, 255, 255), (10, 12, 18, 255), None),
+        ((524, 134, 634, 180), (534, 156), "Didapat", (255, 255, 255, 255), (10, 12, 18, 255), None),
+        ((300, 316, 403, 355), (304, 335), "Semua", (20, 22, 26, 255), (245, 245, 245, 180), (252, 250, 240, 200)),
+        ((428, 316, 531, 355), (432, 335), "Senjata", (20, 22, 26, 255), (245, 245, 245, 180), (254, 248, 195, 165)),
+        ((556, 316, 659, 355), (560, 335), "Bahan", (20, 22, 26, 255), (245, 245, 245, 180), (254, 226, 226, 135)),
+        ((300, 380, 403, 419), (304, 399), "Kartu", (20, 22, 26, 255), (245, 245, 245, 180), (254, 252, 190, 175)),
+        ((428, 380, 531, 419), (432, 399), "BGM", (20, 22, 26, 255), (245, 245, 245, 180), (254, 230, 254, 135)),
+        ((556, 380, 659, 419), (560, 399), "Dialog", (20, 22, 26, 255), (245, 245, 245, 180), (238, 254, 202, 165)),
     ]
-    for rbox, sxy, rtxt, fg, st in ribbons:
+    for rbox, sxy, rtxt, fg, st, sol in ribbons:
         out = _fill_plate_patch(
             out, rbox, sxy, rtxt,
-            font_path=FONT_SANS, fill=fg, stroke_fill=st, stroke_ratio=0.08, pad=6 if rtxt == "Penguat" else 2,
+            solid_rgba=sol,
+            font_path=FONT_SANS, fill=fg, stroke_fill=st, stroke_ratio=0.08, pad=4 if sol else 2,
         )
     return out
 
@@ -1195,12 +1232,15 @@ def build_setup_008(orig: Image.Image) -> Image.Image:
             txt,
             font_path=FONT_SERIF,
             fill=(255, 255, 255, 255),
-            stroke_fill=(12, 10, 8, 255),
-            stroke_ratio=0.08,
+            stroke_fill=(6, 8, 14, 255),
+            stroke_ratio=0.11,
             glow_color=gold_glow,
             glow_radius=4.0,
+            drop_shadow=True,
+            shadow_offset=(2, 2),
+            shadow_blur=2.0,
             vertical=False,
-            pad=4,
+            pad=5,
         )
 
     norm_exact = [
@@ -1225,8 +1265,11 @@ def build_setup_008(orig: Image.Image) -> Image.Image:
             txt,
             font_path=FONT_SERIF,
             fill=(255, 255, 255, 255),
-            stroke_fill=(8, 10, 16, 255),
-            stroke_ratio=0.14,
+            stroke_fill=(6, 8, 14, 255),
+            stroke_ratio=0.15,
+            drop_shadow=True,
+            shadow_offset=(2, 3),
+            shadow_blur=2.0,
             vertical=False,
             pad=5,
         )
@@ -1404,8 +1447,11 @@ def build_settei_001(orig: Image.Image) -> Image.Image:
             txt,
             font_path=FONT_SERIF,
             fill=(255, 255, 255, 255),
-            stroke_fill=(8, 10, 16, 255),
-            stroke_ratio=0.10,
+            stroke_fill=(6, 8, 14, 255),
+            stroke_ratio=0.15,
+            drop_shadow=True,
+            shadow_offset=(2, 3),
+            shadow_blur=2.0,
             vertical=False,
             pad=4,
         )
@@ -1421,10 +1467,13 @@ def build_settei_001(orig: Image.Image) -> Image.Image:
             txt,
             font_path=FONT_SERIF,
             fill=(255, 255, 255, 255),
-            stroke_fill=(12, 10, 8, 255),
-            stroke_ratio=0.09,
+            stroke_fill=(6, 8, 14, 255),
+            stroke_ratio=0.12,
             glow_color=gold_glow,
             glow_radius=3.5,
+            drop_shadow=True,
+            shadow_offset=(2, 2),
+            shadow_blur=2.0,
             vertical=False,
             pad=4,
         )
@@ -1469,14 +1518,14 @@ def build_settei_003(orig: Image.Image) -> Image.Image:
         ((508, 243, 668, 285), "Ganti Rekan"),
         ((674, 243, 774, 285), "Aksi"),
         ((352, 291, 570, 333), "Basara Art"),
-        ((352, 339, 668, 381), "Basara Berikut"),
-        ((674, 339, 828, 381), "Perintah"),
-        ((834, 339, 1018, 381), "Ganti Rekan"),
-        ((352, 387, 668, 429), "Basara Sebelum"),
-        ((674, 387, 840, 429), "Sengoku Drive"),
-        ((844, 387, 1018, 429), "Aktif"),
-        ((352, 435, 474, 477), "Kosong"),
-        ((478, 435, 680, 477), "Kamera Skill"),
+        ((352, 339, 690, 381), "Basara Berikut"),
+        ((710, 339, 856, 381), "Perintah Rekan"),
+        ((868, 339, 1016, 381), "Ganti Rekan"),
+        ((352, 387, 690, 429), "Basara Sebelum"),
+        ((711, 387, 850, 429), "Sengoku Drive"),
+        ((861, 387, 936, 429), "Aktif"),
+        ((357, 435, 470, 477), "Kosong"),
+        ((486, 435, 626, 477), "Kamera Skill"),
     ]
     right_exact = [
         ((840, 3, 984, 45), "ON"),
@@ -1633,12 +1682,12 @@ def build_coins_001(orig: Image.Image) -> Image.Image:
 
 
 def build_gallery_000(orig: Image.Image) -> Image.Image:
-    """Main Gallery headers & menu items (preserving 1st..40th and 0..9 digits untouched)."""
+    """Main Gallery headers & menu items (preserving 1st..40th, 0..9 digits, and y=896..948 glow bar)."""
     out = _clear_rects(orig, [
         (56, 0, 446, 734),
         (526, 12, 1014, 788),
         (968, 836, 1496, 1016),
-        (10, 918, 260, 1002),
+        (18, 956, 212, 1012),
     ])
     gold_glow = (255, 200, 75, 200)
     glow_items = [
@@ -1671,13 +1720,18 @@ def build_gallery_000(orig: Image.Image) -> Image.Image:
         ((560, 574, 960, 624), "Kartu Laga"),
         ((560, 652, 960, 704), "Kartu BGM"),
         ((528, 734, 1012, 784), "Bingo Buronan"),
-        ((14, 922, 254, 998), "Galeri"),
+        ((24, 962, 202, 1004), "Galeri"),
     ]
     for box, txt in plain_items:
+        is_gal = txt == "Galeri"
         patch_box(
             out, box, txt,
-            font_path=FONT_SERIF, fill=(245, 245, 248, 255),
-            stroke_fill=(8, 10, 16, 255), stroke_ratio=0.09,
+            font_path=FONT_SERIF, fill=(255, 255, 255, 255) if is_gal else (245, 245, 248, 255),
+            stroke_fill=(6, 8, 14, 255) if is_gal else (8, 10, 16, 255),
+            stroke_ratio=0.14 if is_gal else 0.09,
+            drop_shadow=is_gal,
+            shadow_offset=(1, 2),
+            shadow_blur=1.5,
             vertical=False, pad=4,
         )
     return out
@@ -1745,8 +1799,10 @@ def build_kassen_000(orig: Image.Image) -> Image.Image:
         patch_box(
             out, box, txt,
             font_path=FONT_SERIF, fill=(255, 255, 255, 255),
-            stroke_fill=(12, 10, 8, 255), stroke_ratio=0.09,
-            glow_color=gold_glow, glow_radius=3.5, vertical=False, pad=6,
+            stroke_fill=(6, 8, 14, 255), stroke_ratio=0.12,
+            glow_color=gold_glow, glow_radius=3.5,
+            drop_shadow=True, shadow_offset=(2, 2), shadow_blur=2.0,
+            vertical=False, pad=6,
         )
     norm_items = [
         ((64, 278, 268, 328), "Pilih 2P"),
@@ -1761,7 +1817,8 @@ def build_kassen_000(orig: Image.Image) -> Image.Image:
         patch_box(
             out, box, txt,
             font_path=FONT_SERIF, fill=(255, 255, 255, 255),
-            stroke_fill=(8, 10, 16, 255), stroke_ratio=0.10,
+            stroke_fill=(6, 8, 14, 255), stroke_ratio=0.15,
+            drop_shadow=True, shadow_offset=(2, 3), shadow_blur=2.0,
             vertical=False, pad=6,
         )
     return out

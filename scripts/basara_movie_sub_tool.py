@@ -19,9 +19,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PATCH_VERSION = "1.3.0"
-SUB_CROP_W, SUB_CROP_H = 1680, 220
-SUB_CROP_X, SUB_CROP_Y = 120, 835
-SAMPLE_FPS = 2.0
+SUB_BAND_Y0_FRAC, SUB_BAND_Y1_FRAC = 0.76, 0.97
+SUB_BAND_X0_FRAC, SUB_BAND_X1_FRAC = 0.04, 0.96
+SAMPLE_FPS = 4.0
 
 
 def find_ffmpeg() -> str | None:
@@ -110,49 +110,135 @@ def _sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def _extract_subtitle_frames_one(args: tuple[str, Path, Path]) -> tuple[str, list[tuple[float, str]]]:
-    """Sample lower subtitle strip of one MP4, keep only candidate white-on-dark subtitle frames."""
+def _get_video_dims(mp4_path: Path) -> tuple[int, int]:
+    ffprobe = shutil.which("ffprobe")
+    if ffprobe:
+        r = subprocess.run(
+            [ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "json", str(mp4_path)],
+            capture_output=True, text=True,
+        )
+        try:
+            st = json.loads(r.stdout).get("streams", [])
+            if st:
+                return int(st[0]["width"]), int(st[0]["height"])
+        except Exception:
+            pass
+    return 1920, 1080
+
+
+def _extract_subtitle_frames_one(args: tuple[str, Path, Path]) -> tuple[str, list[tuple[float, str, list[int] | None]]]:
+    """Sample lower subtitle strip densely (4 fps), binarize outlined-white text, and record exact full-frame bbox."""
     import numpy as np
     from PIL import Image
 
     ffmpeg_bin, mp4_path, tmp_dir = args
+    vid_w, vid_h = _get_video_dims(mp4_path)
+    crop_x = int(vid_w * SUB_BAND_X0_FRAC)
+    crop_y = int(vid_h * SUB_BAND_Y0_FRAC)
+    crop_w = int(vid_w * (SUB_BAND_X1_FRAC - SUB_BAND_X0_FRAC))
+    crop_h = int(vid_h * (SUB_BAND_Y1_FRAC - SUB_BAND_Y0_FRAC))
+
     vid_tmp = tmp_dir / mp4_path.stem
     vid_tmp.mkdir(parents=True, exist_ok=True)
     pat = str(vid_tmp / "f_%05d.png")
     cmd = [
         ffmpeg_bin, "-v", "error", "-i", str(mp4_path),
-        "-vf", f"fps={SAMPLE_FPS},crop={SUB_CROP_W}:{SUB_CROP_H}:{SUB_CROP_X}:{SUB_CROP_Y}",
+        "-vf", f"fps={SAMPLE_FPS},crop={crop_w}:{crop_h}:{crop_x}:{crop_y}",
         pat,
     ]
     r = subprocess.run(cmd, capture_output=True)
     if r.returncode != 0:
         return mp4_path.name, []
 
-    kept: list[tuple[float, str]] = []
-    prev_mask = None
+    kept: list[tuple[float, str, list[int] | None]] = []
+    prev_small = None
     for idx, fp in enumerate(sorted(vid_tmp.glob("f_*.png"))):
         t_sec = round(idx / SAMPLE_FPS, 2)
         im = Image.open(fp).convert("RGB")
-        arr = np.array(im, dtype=np.uint8)
-        # Hardsub detection: crisp bright-white text (R,G,B > 215) in center horizontal band
-        bright = (arr[:, :, 0] > 215) & (arr[:, :, 1] > 215) & (arr[:, :, 2] > 215)
-        n_bright = int(bright.sum())
-        if n_bright < 220 or n_bright > 140000:
+        arr = np.array(im, dtype=np.int16)
+        r_c, g_c, b_c = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
+        max_c = np.maximum(np.maximum(r_c, g_c), b_c)
+        min_c = np.minimum(np.minimum(r_c, g_c), b_c)
+        # White subtitle glyph core (low saturation, high luminance)
+        white = (r_c > 210) & (g_c > 210) & (b_c > 210) & ((max_c - min_c) < 28)
+        n_white = int(white.sum())
+        if n_white < 160 or n_white > 95000:
             fp.unlink(missing_ok=True)
-            prev_mask = None
+            prev_small = None
             continue
-        # Compare downsampled binary mask to deduplicate identical consecutive subtitle frames
-        small = bright[::4, ::4].astype(np.float32)
-        if prev_mask is not None and float(np.mean(np.abs(small - prev_mask)) * 100.0) < 0.45:
-            # Keep same cue alive via timestamp marker without re-OCRing
-            kept.append((t_sec, "__SAME__"))
+        # Adjacent dark outline check within 3 px (vectorized shifts)
+        dark = (r_c < 72) & (g_c < 72) & (b_c < 72)
+        padded = np.pad(dark, 3, mode="constant", constant_values=False)
+        ch, cw = dark.shape
+        near_dark = (
+            padded[3 : 3 + ch, 0:cw]
+            | padded[3 : 3 + ch, 6 : 6 + cw]
+            | padded[0:ch, 3 : 3 + cw]
+            | padded[6 : 6 + ch, 3 : 3 + cw]
+            | padded[1 : 1 + ch, 1 : 1 + cw]
+            | padded[1 : 1 + ch, 5 : 5 + cw]
+            | padded[5 : 5 + ch, 1 : 1 + cw]
+            | padded[5 : 5 + ch, 5 : 5 + cw]
+        )
+        outlined = white & near_dark
+        n_out = int(outlined.sum())
+        if n_out < 180 or n_out > 85000:
+            fp.unlink(missing_ok=True)
+            prev_small = None
+            continue
+
+        # Robust tight bbox filtering isolated 1-pixel speckles
+        row_cnt = outlined.sum(axis=1)
+        col_cnt = outlined.sum(axis=0)
+        ys = np.where(row_cnt >= 3)[0]
+        xs = np.where(col_cnt >= 2)[0]
+        if len(ys) < 6 or len(xs) < 12:
+            fp.unlink(missing_ok=True)
+            prev_small = None
+            continue
+        lx0, lx1 = int(xs.min()), int(xs.max())
+        ly0, ly1 = int(ys.min()), int(ys.max())
+        bw, bh = lx1 - lx0 + 1, ly1 - ly0 + 1
+        if bh > int(vid_h * 0.16) or bw < 20:
+            fp.unlink(missing_ok=True)
+            prev_small = None
+            continue
+        full_bbox = [crop_x + lx0, crop_y + ly0, bw, bh]
+
+        # Compare downsampled outlined mask to reuse identical frames without redundant OCR
+        small = outlined[::4, ::4].astype(np.float32)
+        if prev_small is not None and float(np.mean(np.abs(small - prev_small)) * 100.0) < 0.25:
+            kept.append((t_sec, "__SAME__", full_bbox))
             fp.unlink(missing_ok=True)
             continue
-        prev_mask = small
-        # Save unmodified raw RGB crop for much higher WinRT OCR accuracy on stylized serif hardsubs
+        prev_small = small
+
+        # Save 2x upscaled high-contrast binarized crop (black text on white bg + padding) for clean WinRT OCR
+        sx0 = max(0, lx0 - 12)
+        sy0 = max(0, ly0 - 12)
+        sx1 = min(cw, lx1 + 13)
+        sy1 = min(ch, ly1 + 13)
+        sub_mask = white[sy0:sy1, sx0:sx1]
+        # Keep only white pixels near the subtitle band's dark outline (dilate outlined region slightly)
+        sub_out = outlined[sy0:sy1, sx0:sx1]
+        op = np.pad(sub_out, 2, mode="constant", constant_values=False)
+        sh_m, sw_m = sub_out.shape
+        near_out = np.zeros_like(sub_out)
+        for dy in range(5):
+            for dx in range(5):
+                near_out |= op[dy : dy + sh_m, dx : dx + sw_m]
+        glyph = sub_mask & near_out
+        bw_arr = np.where(glyph, 0, 255).astype(np.uint8)
+        bin_im = Image.fromarray(bw_arr, mode="L")
+        # Add generous quiet margin and upscale 2x for crisp WinRT OCR on serif hardsubs
+        pad_px = 18
+        padded_im = Image.new("L", (bin_im.width + pad_px * 2, bin_im.height + pad_px * 2), 255)
+        padded_im.paste(bin_im, (pad_px, pad_px))
+        up_im = padded_im.resize((padded_im.width * 2, padded_im.height * 2), Image.Resampling.BICUBIC)
         out_p = vid_tmp / f"ocr_{idx:05d}.png"
-        fp.replace(out_p)
-        kept.append((t_sec, str(out_p)))
+        up_im.save(out_p)
+        fp.unlink(missing_ok=True)
+        kept.append((t_sec, str(out_p), full_bbox))
     return mp4_path.name, kept
 
 
@@ -395,18 +481,31 @@ def _wrap_sub_id(text: str, max_line: int = 54) -> str:
     return l1 + "\\N" + l2
 
 
+def _union_bbox(b1: list[int] | None, b2: list[int] | None) -> list[int] | None:
+    if not b1:
+        return list(b2) if b2 else None
+    if not b2:
+        return list(b1)
+    x0 = min(b1[0], b2[0])
+    y0 = min(b1[1], b2[1])
+    x1 = max(b1[0] + b1[2], b2[0] + b2[2])
+    y1 = max(b1[1] + b1[3], b2[1] + b2[3])
+    return [x0, y0, x1 - x0, y1 - y0]
+
+
 def cmd_extract(args) -> int:
     t0 = time.perf_counter()
     ffmpeg_bin = find_ffmpeg()
     if not ffmpeg_bin:
         raise RuntimeError("ffmpeg not found on PATH or local tools/bin/")
     movie_dir = Path(args.game_dir) / "nativePS4" / "movie"
-    mp4s = sorted(movie_dir.glob("*.mp4"))
-    print(f"Scanning {len(mp4s)} movie files via ffmpeg + WinRT OCR...")
+    only_filter = {x.strip() for x in (getattr(args, "only", "") or "").split(",") if x.strip()}
+    mp4s = [p for p in sorted(movie_dir.glob("*.mp4")) if (not only_filter or p.name in only_filter)]
+    print(f"Scanning {len(mp4s)} movie files at {SAMPLE_FPS} fps via ffmpeg + binarized WinRT OCR...")
 
     with tempfile.TemporaryDirectory(prefix="bsr4_mv_") as tmp:
         tmp_dir = Path(tmp)
-        all_vid_frames: dict[str, list[tuple[float, str]]] = {}
+        all_vid_frames: dict[str, list[tuple[float, str, list[int] | None]]] = {}
         ocr_paths: list[str] = []
         workers = min(6, os.cpu_count() or 4)
         with ThreadPoolExecutor(max_workers=workers) as ex:
@@ -414,16 +513,16 @@ def cmd_extract(args) -> int:
                 ex.map(_extract_subtitle_frames_one, [(ffmpeg_bin, p, tmp_dir) for p in mp4s]), 1
             ):
                 all_vid_frames[nm] = frames
-                for _, fp in frames:
+                for _, fp, _ in frames:
                     if fp != "__SAME__":
                         ocr_paths.append(fp)
-                if idx % 25 == 0 or idx == len(mp4s):
+                if idx % 20 == 0 or idx == len(mp4s):
                     print(f"  sampled {idx}/{len(mp4s)} videos ({len(ocr_paths)} candidate frames)", flush=True)
 
-        print(f"Running batched WinRT OCR on {len(ocr_paths)} unique candidate frames...", flush=True)
+        print(f"Running batched WinRT OCR on {len(ocr_paths)} unique binarized frames...", flush=True)
         ocr_map = _run_winrt_ocr_batch(ocr_paths)
 
-    # Collapse per-video frames into clean (start, end, en) cues
+    step = 1.0 / SAMPLE_FPS
     movies_raw: dict[str, list[dict]] = {}
     unique_en: set[str] = set()
     for nm, frames in sorted(all_vid_frames.items()):
@@ -431,61 +530,84 @@ def cmd_extract(args) -> int:
         cur_txt = ""
         cur_start = 0.0
         cur_end = 0.0
-        for t_sec, fp in frames:
+        cur_bbox: list[int] | None = None
+        for t_sec, fp, fbox in frames:
             if fp == "__SAME__":
                 if cur_txt:
-                    cur_end = round(t_sec + 0.5, 2)
+                    cur_end = round(t_sec + step, 2)
+                    cur_bbox = _union_bbox(cur_bbox, fbox)
                 continue
             cleaned = _clean_ocr_text(ocr_map.get(fp, ""))
             if not cleaned:
                 if cur_txt:
-                    cues.append({"start": cur_start, "end": max(cur_end, round(cur_start + 0.8, 2)), "en": cur_txt})
+                    cues.append({"start": cur_start, "end": max(cur_end, round(cur_start + 0.5, 2)), "en": cur_txt, "bbox": cur_bbox})
                     cur_txt = ""
+                    cur_bbox = None
                 continue
             if cur_txt:
                 sim = difflib.SequenceMatcher(None, _norm_en_key(cur_txt), _norm_en_key(cleaned)).ratio()
-                if sim >= 0.78:
-                    # Keep the longer / cleaner OCR read of the pair
+                if sim >= 0.72:
                     if len(re.findall(r"[A-Za-z]", cleaned)) > len(re.findall(r"[A-Za-z]", cur_txt)):
                         cur_txt = cleaned
-                    cur_end = round(t_sec + 0.5, 2)
+                    cur_end = round(t_sec + step, 2)
+                    cur_bbox = _union_bbox(cur_bbox, fbox)
                 else:
-                    cues.append({"start": cur_start, "end": max(cur_end, round(cur_start + 0.8, 2)), "en": cur_txt})
+                    cues.append({"start": cur_start, "end": max(cur_end, round(cur_start + 0.5, 2)), "en": cur_txt, "bbox": cur_bbox})
                     cur_txt = cleaned
                     cur_start = t_sec
-                    cur_end = round(t_sec + 0.5, 2)
+                    cur_end = round(t_sec + step, 2)
+                    cur_bbox = fbox
             else:
                 cur_txt = cleaned
                 cur_start = t_sec
-                cur_end = round(t_sec + 0.5, 2)
+                cur_end = round(t_sec + step, 2)
+                cur_bbox = fbox
         if cur_txt:
-            cues.append({"start": cur_start, "end": max(cur_end, round(cur_start + 0.8, 2)), "en": cur_txt})
-        # Merge any adjacent fuzzy-duplicate cues that survived blank-frame gaps or tiny drifts
+            cues.append({"start": cur_start, "end": max(cur_end, round(cur_start + 0.5, 2)), "en": cur_txt, "bbox": cur_bbox})
+
         merged_cues: list[dict] = []
         for c in cues:
-            if merged_cues and (c["start"] - merged_cues[-1]["end"]) <= 0.6:
+            if merged_cues and (c["start"] - merged_cues[-1]["end"]) <= 0.45:
                 prev = merged_cues[-1]
                 sim = difflib.SequenceMatcher(None, _norm_en_key(prev["en"]), _norm_en_key(c["en"])).ratio()
-                if sim >= 0.78:
+                if sim >= 0.72:
                     if len(re.findall(r"[A-Za-z]", c["en"])) > len(re.findall(r"[A-Za-z]", prev["en"])):
                         prev["en"] = c["en"]
                     prev["end"] = max(prev["end"], c["end"])
+                    prev["bbox"] = _union_bbox(prev.get("bbox"), c.get("bbox"))
                     continue
             merged_cues.append(c)
-        # Filter ultra-short OCR blips (< 0.45s with < 6 chars)
-        clean_cues = [c for c in merged_cues if not ((c["end"] - c["start"] < 0.45) and len(c["en"]) < 6) and len(c["en"]) >= 4]
+
+        # Ensure non-overlapping timestamps
+        for i in range(1, len(merged_cues)):
+            if merged_cues[i]["start"] < merged_cues[i - 1]["end"]:
+                merged_cues[i - 1]["end"] = round(max(merged_cues[i - 1]["start"] + 0.25, merged_cues[i]["start"] - 0.04), 2)
+
+        clean_cues = [
+            c for c in merged_cues
+            if c.get("bbox") and c["end"] > c["start"] and not ((c["end"] - c["start"] < 0.35) and len(c["en"]) < 6) and len(c["en"]) >= 3
+        ]
         if clean_cues:
             movies_raw[nm] = clean_cues
             for c in clean_cues:
                 unique_en.add(c["en"])
 
-    print(f"Found {len(movies_raw)}/{len(mp4s)} subtitled movies, {len(unique_en)} unique English cues. Translating...")
-    tr_map = _translate_batch_en_to_id(sorted(unique_en))
+    print(f"Found {len(movies_raw)}/{len(mp4s)} subtitled movies, {len(unique_en)} unique English cues.")
+    if getattr(args, "no_translate", False):
+        tr_map = {}
+    else:
+        tr_map = _translate_batch_en_to_id(sorted(unique_en))
 
     out_movies: dict[str, list[dict]] = {}
     for nm, cues in movies_raw.items():
         out_movies[nm] = [
-            {"start": c["start"], "end": c["end"], "en": c["en"], "id": tr_map.get(c["en"], _wrap_sub_id(c["en"]))}
+            {
+                "start": c["start"],
+                "end": c["end"],
+                "en": c["en"],
+                "id": tr_map.get(c["en"], "") if tr_map else "",
+                "bbox": c["bbox"],
+            }
             for c in cues
         ]
 
@@ -517,6 +639,7 @@ def _fmt_ass_time(sec: float) -> str:
 
 
 def _build_ass(cues: list[dict], out_ass: Path) -> None:
+    """Render clean borderless white serif subtitles with bold dark outline & soft drop shadow (BorderStyle=1)."""
     header = (
         "[Script Info]\n"
         "ScriptType: v4.00+\n"
@@ -527,13 +650,15 @@ def _build_ass(cues: list[dict], out_ass: Path) -> None:
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
         "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
         "Alignment, MarginL, MarginR, MarginV, Encoding\n"
-        "Style: Default,Georgia,44,&H00FFFFFF,&H000000FF,&H000A0C12,&H80000000,-1,0,0,0,100,100,0,0,1,3,1,2,90,90,72,1\n\n"
+        "Style: Default,Palatino Linotype,46,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,3.5,2.0,2,80,80,148,1\n\n"
         "[Events]\n"
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )
     lines = [header]
     for c in cues:
-        txt = c["id"].replace("\r\n", "\\N").replace("\n", "\\N")
+        txt = str(c.get("id", "")).replace("\r\n", "\\N").replace("\n", "\\N").strip()
+        if not txt:
+            continue
         lines.append(f"Dialogue: 0,{_fmt_ass_time(c['start'])},{_fmt_ass_time(c['end'])},Default,,0,0,0,,{txt}\n")
     out_ass.write_text("".join(lines), encoding="utf-8")
 
@@ -609,34 +734,46 @@ def apply_movie_subtitles(game_dir: Path, mod_root: Path, progress_cb=None) -> d
             linked_cnt += 1
 
     def _encode_one(mp4_path: Path) -> str:
-        cues = movies_map[mp4_path.name]
+        cues = [c for c in movies_map[mp4_path.name] if str(c.get("id", "")).strip() and c["end"] > c["start"]]
         dst = dst_dir / mp4_path.name
+        if not cues:
+            if dst.exists():
+                dst.unlink()
+            os.link(mp4_path, dst)
+            return mp4_path.name
+        vid_w, vid_h = _get_video_dims(mp4_path)
         tmp_out = dst_dir / (mp4_path.stem + ".tmp.mp4")
         with tempfile.TemporaryDirectory(prefix="bsr4_ass_") as td:
             ass_p = Path(td) / "sub.ass"
+            vf_script_p = Path(td) / "vf.txt"
             _build_ass(cues, ass_p)
-            # Escape Windows path for ffmpeg subtitles filter
             ass_esc = ass_p.as_posix().replace(":", r"\:")
-            # Merge overlapping cue windows before building enable expression
-            raw_intervals = sorted((max(0.0, c["start"] - 0.15), c["end"] + 0.15) for c in cues)
-            merged_iv: list[list[float]] = []
-            for s_t, e_t in raw_intervals:
-                if merged_iv and s_t <= merged_iv[-1][1] + 0.05:
-                    merged_iv[-1][1] = max(merged_iv[-1][1], e_t)
-                else:
-                    merged_iv.append([s_t, e_t])
-            enable_expr = "+".join(f"between(t,{s_t:.2f},{e_t:.2f})" for s_t, e_t in merged_iv)
-            # Feathered two-layer dark cinema strip so 0% of original white English hardsubs bleed through
-            vf = (
-                f"drawbox=x=100:y=830:w=1720:h=224:color=0x07090F@0.65:t=fill:enable='{enable_expr}',"
-                f"drawbox=x=120:y=844:w=1680:h=196:color=0x07090F@0.98:t=fill:enable='{enable_expr}',"
-                f"subtitles='{ass_esc}'"
-            )
+            filters: list[str] = []
+            for c in cues:
+                if c.get("overlay_only"):
+                    continue
+                bbox = c.get("bbox")
+                if not bbox or len(bbox) != 4:
+                    continue
+                bx, by, bw, bh = bbox
+                pad = 8
+                dx = max(1, int(bx) - pad)
+                dy = max(1, int(by) - pad)
+                dw = min(vid_w - 2 - dx, int(bw) + pad * 2)
+                dh = min(vid_h - 2 - dy, int(bh) + pad * 2)
+                if dw >= 8 and dh >= 8:
+                    st = max(0.0, float(c["start"]) - 0.06)
+                    et = float(c["end"]) + 0.06
+                    filters.append(f"delogo=x={dx}:y={dy}:w={dw}:h={dh}:enable='between(t,{st:.3f},{et:.3f})'")
+            filters.append(f"ass='{ass_esc}'")
+            vf_str = ",".join(filters)
+            vf_args = ["-vf", vf_str] if len(vf_str) < 20000 else ["-/filter:v", str(vf_script_p)]
+            vf_script_p.write_text(vf_str, encoding="utf-8")
             map_args = _get_stream_map_args(mp4_path)
             cmd = [
                 ffmpeg_bin, "-y", "-v", "error",
                 "-i", str(mp4_path),
-                "-vf", vf,
+                *vf_args,
                 *map_args,
                 *enc_flags,
                 "-c:a", "copy",
@@ -645,10 +782,9 @@ def apply_movie_subtitles(game_dir: Path, mod_root: Path, progress_cb=None) -> d
             ]
             r = subprocess.run(cmd, capture_output=True, text=True)
             if r.returncode != 0 or not tmp_out.is_file():
-                # Fallback to PS4-compatible libx264 on single-file hardware encode glitch
                 fb_cmd = [
                     ffmpeg_bin, "-y", "-v", "error",
-                    "-i", str(mp4_path), "-vf", vf,
+                    "-i", str(mp4_path), *vf_args,
                     *map_args,
                     "-c:v", "libx264", "-preset", "veryfast", "-profile:v", "high", "-level:v", "4.0",
                     "-bf", "0", "-crf", "21", "-maxrate", "9.5M", "-bufsize", "12M",
@@ -689,6 +825,72 @@ def apply_movie_subtitles(game_dir: Path, mod_root: Path, progress_cb=None) -> d
     return stamp
 
 
+_EN_LEAK_RE = re.compile(
+    r"(?i)\b(?:won't|can't|don't|didn't|doesn't|isn't|aren't|wasn't|weren't|you're|we're|they're|i'm|it's|"
+    r"that is|until|people|something|nothing|everything|should|would|could|their|there|where|which|about|"
+    r"through|before|after|never|always|myself|yourself|himself|herself|the|and|with|from|this|that|have|"
+    r"your|what|when|will|into|only|just|very|much|more|than|then|them|they|were|been|does|did|are|not|"
+    r"for|but|you|his|her|our|who|how|why|dey|tik|ooo|like|short|walk|royal|road|hot|give|gave|lift|louds)\b"
+)
+_OCR_GARBAGE_RE = re.compile(r"\('|\.ln|[|~^_]|[A-Za-z]\d+[A-Za-z]|[a-z][A-Z]|\bs\.\.\.|^\W+$")
+_CJK_RE = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9f]")
+
+
+def cmd_audit_movie_subs(args) -> int:
+    subs_p = Path(args.subs)
+    data = json.loads(subs_p.read_text(encoding="utf-8"))
+    movies = data.get("movies", {})
+    total = empty = bad_time = bad_bbox = non_ascii = cjk = en_leak = garbage = over_lines = over_len = 0
+    samples: list[str] = []
+    for nm, cues in sorted(movies.items()):
+        for idx, c in enumerate(cues):
+            total += 1
+            id_txt = str(c.get("id", "")).strip()
+            en_txt = str(c.get("en", "")).strip()
+            st = float(c.get("start", 0.0))
+            et = float(c.get("end", 0.0))
+            bb = c.get("bbox")
+            if not id_txt or not en_txt:
+                empty += 1
+                if len(samples) < 12:
+                    samples.append(f"EMPTY {nm}#{idx}")
+            if et <= st:
+                bad_time += 1
+                if len(samples) < 12:
+                    samples.append(f"TIME {nm}#{idx}: {st}->{et}")
+            if not c.get("overlay_only") and (not bb or len(bb) != 4 or bb[2] < 20 or bb[3] < 12):
+                bad_bbox += 1
+                if len(samples) < 12:
+                    samples.append(f"BBOX {nm}#{idx}: {bb}")
+            if any(ord(ch) > 127 for ch in id_txt):
+                non_ascii += 1
+            if _CJK_RE.search(id_txt):
+                cjk += 1
+            if _EN_LEAK_RE.search(id_txt):
+                en_leak += 1
+                if len(samples) < 12:
+                    samples.append(f"EN_LEAK {nm}#{idx}: {id_txt!r}")
+            if _OCR_GARBAGE_RE.search(id_txt):
+                garbage += 1
+                if len(samples) < 12:
+                    samples.append(f"GARBAGE {nm}#{idx}: {id_txt!r}")
+            lines = id_txt.split("\\N")
+            if len(lines) > 2:
+                over_lines += 1
+            if max((len(ln) for ln in lines), default=0) > 62:
+                over_len += 1
+                if len(samples) < 12:
+                    samples.append(f"LONG {nm}#{idx}: {max(len(ln) for ln in lines)}ch {id_txt!r}")
+    print(f"=== Movie Subtitle Audit ({subs_p.name}) ===")
+    print(f"  Movies={len(movies)} | Cues={total}")
+    print(f"  empty={empty} bad_time={bad_time} bad_bbox={bad_bbox} non_ascii={non_ascii} cjk={cjk}")
+    print(f"  en_leak={en_leak} garbage={garbage} over_lines={over_lines} over_len={over_len}")
+    for sm in samples:
+        print(" ", sm)
+    errs = empty + bad_time + bad_bbox + non_ascii + cjk + en_leak + garbage + over_lines + over_len
+    return 1 if errs else 0
+
+
 def cmd_apply(args) -> int:
     def _p(pct: int, msg: str):
         print(f"  [{pct:3d}%] {msg}", flush=True)
@@ -704,12 +906,18 @@ def main():
     pe = sub.add_parser("extract")
     pe.add_argument("--game-dir", default=str(ROOT / "game" / "CUSA01159"))
     pe.add_argument("--out", default=str(ROOT / "mods" / "lang_id" / "movie_subs_id.json"))
+    pe.add_argument("--only", default="")
+    pe.add_argument("--no-translate", action="store_true")
     pe.set_defaults(func=cmd_extract)
 
     pa = sub.add_parser("apply")
     pa.add_argument("--game-dir", default=str(ROOT / "game" / "CUSA01159"))
     pa.add_argument("--mod-root", default=str(ROOT / "mods" / "lang_id"))
     pa.set_defaults(func=cmd_apply)
+
+    pv = sub.add_parser("audit-movie-subs")
+    pv.add_argument("--subs", default=str(ROOT / "mods" / "lang_id" / "movie_subs_id.json"))
+    pv.set_defaults(func=cmd_audit_movie_subs)
 
     args = p.parse_args()
     raise SystemExit(args.func(args))

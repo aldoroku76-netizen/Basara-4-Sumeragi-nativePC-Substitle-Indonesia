@@ -393,6 +393,10 @@ def render_fitted_label(
     glow_color: tuple[int, int, int, int] | None = None,
     glow_radius: float = 4.0,
     blur_radius: float = 0.0,
+    drop_shadow: bool = False,
+    shadow_offset: tuple[int, int] = (2, 3),
+    shadow_color: tuple[int, int, int, int] = (0, 0, 0, 225),
+    shadow_blur: float = 2.0,
     vertical: bool = False,
     align: str = "center",
     max_font_px: int = 96,
@@ -407,6 +411,9 @@ def render_fitted_label(
     """
     out_w, out_h = max(4, box_w), max(4, box_h)
     pad = max(pad, 3 if min(out_w, out_h) < 38 else SAFE_PAD_MIN)
+    if drop_shadow:
+        sh_need = max(abs(shadow_offset[0]), abs(shadow_offset[1])) + int(shadow_blur)
+        pad = max(pad, min(max(3, min(out_w, out_h) // 6), 3 + sh_need // 2))
     # Keep pad sane on tiny boxes so text remains legible
     pad = min(pad, max(2, min(out_w, out_h) // 6))
     is_light = (fill[0] + fill[1] + fill[2]) / 3 >= 150
@@ -416,6 +423,7 @@ def render_fitted_label(
     sw_w = out_w * scale
     sw_h = out_h * scale
     spad = pad * scale
+    sh_pad = (max(abs(shadow_offset[0]), abs(shadow_offset[1])) + int(shadow_blur) + 1) * scale if drop_shadow else 0
     target_w = max(8, (sw_h if vertical else sw_w) - spad * 2)
     target_h = max(8, (sw_w if vertical else sw_h) - spad * 2)
 
@@ -430,7 +438,10 @@ def render_fitted_label(
         mid = (lo + hi) // 2
         font = ImageFont.truetype(str(font_path), mid)
         sw = max(min_sw * scale, int(round(mid * stroke_ratio)))
-        extra = int((glow_radius + 2.0) * scale) if glow_color else 0
+        extra = max(
+            int((glow_radius + 2.0) * scale) if glow_color else 0,
+            sh_pad // 2 if drop_shadow else 0,
+        )
         line_widths = []
         total_h = 0
         for idx_l, ln in enumerate(lines):
@@ -452,8 +463,10 @@ def render_fitted_label(
     work_h = target_h + spad * 2
     canvas = Image.new("RGBA", (work_w, work_h), (0, 0, 0, 0))
     extra_glow = Image.new("RGBA", (work_w, work_h), (0, 0, 0, 0))
+    shadow_layer = Image.new("RGBA", (work_w, work_h), (0, 0, 0, 0))
     draw = ImageDraw.Draw(canvas)
     gdraw = ImageDraw.Draw(extra_glow)
+    sdraw = ImageDraw.Draw(shadow_layer)
 
     line_metrics = []
     gap = max(2 * scale, best // 6)
@@ -473,6 +486,15 @@ def render_fitted_label(
         else:
             cx = (work_w - lw) // 2 - bb[0]
         ty = cy - bb[1]
+        if drop_shadow:
+            sdraw.text(
+                (cx + shadow_offset[0] * scale, ty + shadow_offset[1] * scale),
+                ln,
+                font=best_font,
+                fill=shadow_color,
+                stroke_width=best_sw + scale,
+                stroke_fill=shadow_color,
+            )
         if glow_color is not None:
             gdraw.text(
                 (cx, ty),
@@ -495,6 +517,12 @@ def render_fitted_label(
         blurred_glow = extra_glow.filter(ImageFilter.GaussianBlur(glow_radius * scale))
         blurred_glow.alpha_composite(canvas)
         canvas = blurred_glow
+
+    if drop_shadow:
+        if shadow_blur > 0:
+            shadow_layer = shadow_layer.filter(ImageFilter.GaussianBlur(shadow_blur * scale))
+        shadow_layer.alpha_composite(canvas)
+        canvas = shadow_layer
 
     if blur_radius > 0:
         canvas = canvas.filter(ImageFilter.GaussianBlur(blur_radius * scale))
@@ -646,6 +674,7 @@ def cmd_build_all(args) -> int:
         "common_004_ID_HQ_ps4": pat.build_common_004,
         "common_021_ID_HQ_ps4": pat.build_common_021,
         "common_026_ID_HQ_ps4": pat.build_common_026,
+        "hud_023_ID_HQ_ps4": pat.build_hud_023,
         "mode_006_ID_HQ_ps4": pat.build_mode_006,
         "mode_009_ID_HQ_ps4": pat.build_mode_009,
         "mode_010_ID_HQ_ps4": pat.build_mode_010,
