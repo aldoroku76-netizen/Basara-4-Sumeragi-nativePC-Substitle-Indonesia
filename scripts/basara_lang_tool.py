@@ -1485,6 +1485,54 @@ def cmd_audit_glossary(args) -> int:
     return 1 if total_err else 0
 
 
+def cmd_audit_speech_ratio(args) -> int:
+    vreq_split_re = re.compile(r"(<VREQ\s+[^>]+>)")
+    total_err = 0
+    for label, p_str in [("ST", args.st_dict), ("PL", args.pl_dict)]:
+        if not p_str:
+            continue
+        p = Path(p_str)
+        d = json.loads(p.read_text(encoding="utf-8"))
+        items = d.get("items", [])
+        segs = seg_mismatch = jp_to_dots = too_short = too_long = 0
+        samples: list[str] = []
+        for it in items:
+            s, t = it["source"], it.get("target", "")
+            sp = vreq_split_re.split(s)
+            tp = vreq_split_re.split(t)
+            if len(sp) != len(tp) or sp[1::2] != tp[1::2]:
+                seg_mismatch += 1
+                if len(samples) < 10:
+                    samples.append(f"SEG_MISMATCH [{label}]: {s[:50]!r}")
+                continue
+            for idx in range(0, len(sp), 2):
+                jp = TAG_RE.sub("", sp[idx]).strip()
+                id_t = TAG_RE.sub("", tp[idx]).strip()
+                if not jp or not CJK_RE.search(jp):
+                    continue
+                segs += 1
+                if not id_t or not any(ch.isalnum() for ch in id_t):
+                    jp_to_dots += 1
+                    if len(samples) < 10:
+                        samples.append(f"JP_TO_DOTS [{label}]: {jp[:45]!r} -> {id_t!r}")
+                    continue
+                jlen, ilen = len(jp), len(id_t)
+                if jlen >= 16 and (ilen < 18 or (ilen / jlen) < 0.75):
+                    too_short += 1
+                    if len(samples) < 10:
+                        samples.append(f"TOO_SHORT [{label}] ({jlen}->{ilen}): {jp[:40]!r} -> {id_t[:45]!r}")
+                if jlen <= 6 and ilen > 45:
+                    too_long += 1
+                    if len(samples) < 10:
+                        samples.append(f"TOO_LONG [{label}] ({jlen}->{ilen}): {jp!r} -> {id_t[:50]!r}")
+        print(f"=== Audit Speech Ratio {label} ({p.name}) ===")
+        print(f"  segs={segs:,} | seg_mismatch={seg_mismatch} | jp_to_dots={jp_to_dots} | too_short={too_short} | too_long={too_long}")
+        for sm in samples:
+            print(" ", sm)
+        total_err += seg_mismatch + jp_to_dots + too_short + too_long
+    return 1 if total_err else 0
+
+
 def main():
     p = argparse.ArgumentParser(description="Basara 4 Sumeragi ARC v7 / GMD v2 Language Tool")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -1560,6 +1608,11 @@ def main():
     p_agl.add_argument("--pl-dict", default=None)
     p_agl.add_argument("--ui-dict", default=None)
     p_agl.set_defaults(func=cmd_audit_glossary)
+
+    p_asr = sub.add_parser("audit-speech-ratio")
+    p_asr.add_argument("--st-dict", default=None)
+    p_asr.add_argument("--pl-dict", default=None)
+    p_asr.set_defaults(func=cmd_audit_speech_ratio)
 
     args = p.parse_args()
     raise SystemExit(args.func(args))

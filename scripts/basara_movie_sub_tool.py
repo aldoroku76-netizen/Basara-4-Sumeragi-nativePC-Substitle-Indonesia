@@ -126,6 +126,20 @@ def _get_video_dims(mp4_path: Path) -> tuple[int, int]:
     return 1920, 1080
 
 
+def _get_video_fps(mp4_path: Path) -> str:
+    ffprobe = shutil.which("ffprobe")
+    if ffprobe:
+        r = subprocess.run(
+            [ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=r_frame_rate", "-of", "csv=p=0", str(mp4_path)],
+            capture_output=True, text=True,
+        )
+        if r.returncode == 0 and "/" in r.stdout:
+            fr = r.stdout.strip().splitlines()[0].strip()
+            if fr and fr != "0/0":
+                return fr
+    return "30000/1001"
+
+
 def _extract_subtitle_frames_one(args: tuple[str, Path, Path]) -> tuple[str, list[tuple[float, str, list[int] | None]]]:
     """Sample lower subtitle strip densely (4 fps), binarize outlined-white text, and record exact full-frame bbox."""
     import numpy as np
@@ -832,6 +846,11 @@ def apply_movie_subtitles(game_dir: Path, mod_root: Path, progress_cb=None) -> d
             os.link(mp4_path, dst)
             return mp4_path.name
         vid_w, vid_h = _get_video_dims(mp4_path)
+        vid_fps = _get_video_fps(mp4_path)
+        dyn_enc_flags = list(enc_flags)
+        for fi in range(len(dyn_enc_flags) - 1):
+            if dyn_enc_flags[fi] == "-r":
+                dyn_enc_flags[fi + 1] = vid_fps
         tmp_out = dst_dir / (mp4_path.stem + ".tmp.mp4")
         with tempfile.TemporaryDirectory(prefix="bsr4_ass_") as td:
             td_p = Path(td)
@@ -859,7 +878,7 @@ def apply_movie_subtitles(game_dir: Path, mod_root: Path, progress_cb=None) -> d
             cmd = [
                 ffmpeg_bin, "-y", "-v", "error",
                 *in_args,
-                *enc_flags,
+                *dyn_enc_flags,
                 "-c:a", "copy",
                 "-brand", "mp42", "-use_editlist", "0", "-movflags", "+faststart",
                 str(tmp_out),
@@ -872,7 +891,7 @@ def apply_movie_subtitles(game_dir: Path, mod_root: Path, progress_cb=None) -> d
                     "-c:v", "libx264", "-preset", "veryfast", "-profile:v", "high", "-level:v", "4.0",
                     "-bf", "0", "-crf", "21", "-maxrate", "9.5M", "-bufsize", "12M",
                     "-pix_fmt", "yuv420p", "-color_range", "tv", "-g", "30",
-                    "-r", "30000/1001", "-video_track_timescale", "30000", "-x264-params", "aud=1",
+                    "-r", vid_fps, "-video_track_timescale", "30000", "-x264-params", "aud=1",
                     "-c:a", "copy", "-brand", "mp42", "-use_editlist", "0", "-movflags", "+faststart",
                     str(tmp_out),
                 ]
@@ -924,7 +943,7 @@ def cmd_audit_movie_subs(args) -> int:
     subs_p = Path(args.subs)
     data = json.loads(subs_p.read_text(encoding="utf-8"))
     movies = data.get("movies", {})
-    total = empty = false_positive = bad_time = bad_bbox = non_ascii = cjk = en_leak = garbage = over_lines = over_len = 0
+    total = empty = false_positive = bad_time = bad_bbox = non_ascii = cjk = en_leak = garbage = over_lines = over_len = late_onset = 0
     samples: list[str] = []
     for nm, cues in sorted(movies.items()):
         for idx, c in enumerate(cues):
@@ -934,6 +953,11 @@ def cmd_audit_movie_subs(args) -> int:
             st = float(c.get("start", 0.0))
             et = float(c.get("end", 0.0))
             bb = c.get("bbox")
+            if not c.get("overlay_only") and "mask_start" in c:
+                if (st - float(c["mask_start"])) > 0.35:
+                    late_onset += 1
+                    if len(samples) < 12:
+                        samples.append(f"LATE {nm}#{idx}: st={st} mask_st={c['mask_start']}")
             if not id_txt:
                 empty += 1
                 if len(samples) < 12:
@@ -972,10 +996,10 @@ def cmd_audit_movie_subs(args) -> int:
     print(f"=== Movie Subtitle Audit ({subs_p.name}) ===")
     print(f"  Movies={len(movies)} | Cues={total}")
     print(f"  empty={empty} false_positive={false_positive} bad_time={bad_time} bad_bbox={bad_bbox} non_ascii={non_ascii} cjk={cjk}")
-    print(f"  en_leak={en_leak} garbage={garbage} over_lines={over_lines} over_len={over_len}")
+    print(f"  en_leak={en_leak} garbage={garbage} over_lines={over_lines} over_len={over_len} late_onset_over_0.35s={late_onset}")
     for sm in samples:
         print(" ", sm)
-    errs = empty + false_positive + bad_time + bad_bbox + non_ascii + cjk + en_leak + garbage + over_lines + over_len
+    errs = empty + false_positive + bad_time + bad_bbox + non_ascii + cjk + en_leak + garbage + over_lines + over_len + late_onset
     return 1 if errs else 0
 
 
