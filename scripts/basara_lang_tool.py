@@ -808,7 +808,7 @@ def _condense_id_text(text: str) -> str:
     return out
 
 
-def wrap_dialog_text(text: str, max_line_len: int = 36, max_lines: int = 2) -> str:
+def wrap_dialog_text(text: str, max_line_len: int = 48, max_lines: int = 2) -> str:
     """Tag-aware word-wrapper for MT Framework dialogue bubbles using CRLF.
 
     Splits multi-turn strings on <VREQ ...> boundaries so each sub-bubble wraps independently.
@@ -1322,7 +1322,7 @@ def cmd_audit_blank_vreq(args) -> int:
 
     rc = 0
     if args.st_dict:
-        rc |= _audit_flat(Path(args.st_dict), 38, "ST")
+        rc |= _audit_flat(Path(args.st_dict), 48, "ST")
     if getattr(args, "pl_dict", None):
         rc |= _audit_flat(Path(args.pl_dict), 48, "PL")
     if getattr(args, "ui_dict", None):
@@ -1439,7 +1439,7 @@ def cmd_audit_truncation(args) -> int:
         return trunc
 
     if args.st_dict:
-        total_err += _check_flat(Path(args.st_dict), 38, 2, "ST")
+        total_err += _check_flat(Path(args.st_dict), 48, 2, "ST")
     if args.pl_dict:
         total_err += _check_flat(Path(args.pl_dict), 48, 2, "PL")
     if args.ui_dict:

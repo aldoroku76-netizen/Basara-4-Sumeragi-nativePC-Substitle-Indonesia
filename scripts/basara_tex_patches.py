@@ -3,7 +3,7 @@
 
 """Atlas and character nameplate patch definitions for Basara 4 Sumeragi PS4 UI textures."""
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from basara_tex_tool import (
     CHARACTER_NAMES,
@@ -431,7 +431,7 @@ def build_nenpyo_name_pl(orig: Image.Image, cid: int) -> Image.Image:
 
 def build_title_000(orig: Image.Image) -> Image.Image:
     """Title Screen start prompt: 'Timotius - Tekan Start - Timotius' (2x SSAA, strict 1:1 ratio)."""
-    from PIL import ImageDraw, ImageFont
+    from PIL import Image, ImageDraw, ImageFont
 
     out = _clear_rects(orig, [(4, 770, 764, 862)])
     x0, y0, x1, y1 = 16, 776, 752, 856
@@ -815,23 +815,258 @@ def build_mode_006(orig: Image.Image) -> Image.Image:
 
 
 def build_hud_023(orig: Image.Image) -> Image.Image:
-    """Battle buff pop-up atlas (hud_023): replace '体力' (27,74,164,116) -> crisp 'HP'."""
-    out = _clear_rects(orig, [(20, 68, 174, 122)])
+    """Battle buff pop-up atlas (hud_023): patch 体力->HP, 小->(S), 大->(L), 一撃->1-Hit, 来金->Koban+."""
+    out = _clear_rects(orig, [
+        (20, 68, 174, 122),
+        (198, 10, 302, 102),
+        (198, 120, 302, 216),
+        (16, 196, 148, 254),
+        (36, 260, 178, 318),
+    ])
+    for box, txt in [
+        ((24, 70, 170, 120), "HP"),
+        ((204, 16, 296, 96), "(S)"),
+        ((204, 126, 296, 210), "(L)"),
+        ((20, 200, 144, 250), "1-Hit"),
+        ((40, 264, 174, 314), "Koban+"),
+    ]:
+        patch_box(
+            out,
+            box,
+            txt,
+            font_path=FONT_SERIF,
+            fill=(255, 255, 255, 255),
+            stroke_fill=(6, 8, 14, 255),
+            stroke_ratio=0.14,
+            drop_shadow=True,
+            shadow_offset=(2, 2),
+            shadow_blur=1.5,
+            vertical=False,
+            align="center",
+            pad=4,
+        )
+    return out
+
+
+def build_hud_002(orig: Image.Image) -> Image.Image:
+    """Gate-opened splash calligraphy (開門 -> GERBANG TERBUKA)."""
+    out = _clear_full(orig)
     patch_box(
         out,
-        (24, 70, 170, 120),
-        "HP",
+        (36, 110, 988, 402),
+        "GERBANG TERBUKA",
         font_path=FONT_SERIF,
         fill=(255, 255, 255, 255),
-        stroke_fill=(6, 8, 14, 255),
-        stroke_ratio=0.14,
+        stroke_fill=(8, 10, 16, 255),
+        stroke_ratio=0.10,
         drop_shadow=True,
-        shadow_offset=(2, 2),
-        shadow_blur=1.5,
+        shadow_offset=(3, 4),
+        shadow_blur=2.5,
+        vertical=False,
+        align="center",
+        pad=12,
+    )
+    return out
+
+
+def build_hud_037(orig: Image.Image) -> Image.Image:
+    """Route-opened splash calligraphy (開通 -> JALUR TERBUKA)."""
+    out = _clear_full(orig)
+    patch_box(
+        out,
+        (36, 110, 988, 402),
+        "JALUR TERBUKA",
+        font_path=FONT_SERIF,
+        fill=(255, 255, 255, 255),
+        stroke_fill=(8, 10, 16, 255),
+        stroke_ratio=0.10,
+        drop_shadow=True,
+        shadow_offset=(3, 4),
+        shadow_blur=2.5,
+        vertical=False,
+        align="center",
+        pad=12,
+    )
+    return out
+
+
+def build_hud_012(orig: Image.Image) -> Image.Image:
+    """Ally help bubble (救援求む -> Minta / Bantuan!) on opaque black panel x=368..511."""
+    out = orig.copy()
+    ImageDraw.Draw(out).rectangle((368, 0, 512, 128), fill=(0, 0, 0, 255))
+    for box, txt in [
+        ((372, 6, 508, 60), "Minta"),
+        ((372, 64, 508, 122), "Bantuan!"),
+    ]:
+        patch_box(
+            out,
+            box,
+            txt,
+            font_path=FONT_SANS,
+            fill=(255, 255, 255, 255),
+            stroke_fill=(6, 8, 14, 255),
+            stroke_ratio=0.08,
+            vertical=False,
+            align="center",
+            pad=4,
+        )
+    return out
+
+
+def build_hud_016(orig: Image.Image) -> Image.Image:
+    """Tag-switch disabled indicator (入替不可 -> Tak Bisa Ganti)."""
+    out = _clear_rects(orig, [(360, 172, 508, 212)])
+    patch_box(
+        out,
+        (362, 174, 506, 210),
+        "Tak Bisa Ganti",
+        font_path=FONT_SANS,
+        fill=(255, 240, 232, 255),
+        stroke_fill=(12, 8, 10, 255),
+        stroke_ratio=0.10,
         vertical=False,
         align="center",
         pad=4,
     )
+    return out
+
+
+def build_hud_027(orig: Image.Image) -> Image.Image:
+    """Level-up & skill acquisition banner (体力回復, 新技取得, 技LEVELUP)."""
+    out = _clear_rects(orig, [
+        (578, 2, 892, 76),
+        (20, 140, 430, 240),
+        (470, 140, 571, 240),
+    ])
+    for box, txt in [
+        ((580, 6, 888, 72), "HP Pulih"),
+        ((24, 144, 426, 236), "Jurus Baru"),
+        ((472, 152, 569, 228), "Jurus"),
+    ]:
+        patch_box(
+            out,
+            box,
+            txt,
+            font_path=FONT_SERIF,
+            fill=(255, 248, 216, 255),
+            stroke_fill=(10, 10, 16, 255),
+            stroke_ratio=0.11,
+            drop_shadow=True,
+            shadow_offset=(2, 2),
+            shadow_blur=1.5,
+            vertical=False,
+            align="center",
+            pad=6,
+        )
+    return out
+
+
+def build_cd040_011_00(orig: Image.Image) -> Image.Image:
+    """Stage Kimon gate-opened banner (鬼門 開放 -> GERBANG IBLIS TERBUKA)."""
+    out = _clear_full(orig)
+    patch_box(
+        out,
+        (520, 16, 1528, 112),
+        "GERBANG IBLIS TERBUKA",
+        font_path=FONT_SERIF,
+        fill=(255, 255, 255, 255),
+        stroke_fill=(14, 8, 18, 255),
+        stroke_ratio=0.09,
+        drop_shadow=True,
+        shadow_offset=(2, 3),
+        shadow_blur=2.0,
+        vertical=False,
+        align="center",
+        pad=8,
+    )
+    return out
+
+
+CP_MULTI_SPECS: dict[str, list[tuple[tuple[int, int, int, int], str, tuple[int, int, int, int]]]] = {
+    "040": [
+        ((676, 8, 837, 86), "Gerbang", (255, 255, 255, 255)),
+        ((841, 22, 1012, 78), "Ketahanan", (255, 244, 196, 255)),
+    ],
+    "003": [
+        ((80, 80, 429, 159), "Pengisian Semangat", (255, 250, 232, 255)),
+        ((20, 270, 309, 349), "Semangat", (255, 250, 232, 255)),
+        ((325, 275, 504, 329), "Sanada Yukimura", (255, 244, 210, 255)),
+    ],
+    "009": [
+        ((115, 72, 359, 129), "Antusiasme", (255, 250, 226, 255)),
+        ((4, 356, 358, 492), "PUNCAK!!", (255, 242, 192, 255)),
+    ],
+    "010": [
+        ((830, 6, 1006, 88), "Sisa", (255, 255, 255, 255)),
+        ((830, 92, 952, 146), "org", (255, 244, 210, 255)),
+    ],
+    "011": [
+        ((178, 434, 466, 479), "Honda Tadakatsu Kembali!!", (255, 248, 220, 255)),
+    ],
+    "019": [
+        ((805, 6, 1020, 57), "Menu Hari Ini", (255, 248, 220, 255)),
+        ((10, 186, 209, 263), "Nabe Garam", (255, 255, 255, 255)),
+        ((270, 186, 469, 263), "Nabe Miso", (255, 255, 255, 255)),
+        ((500, 185, 759, 263), "Nabe Kecap", (255, 255, 255, 255)),
+    ],
+    "020": [
+        ((142, 202, 227, 247), "Sisa", (255, 255, 255, 255)),
+        ((252, 208, 294, 244), "org", (255, 244, 210, 255)),
+    ],
+    "022": [
+        ((9, 204, 146, 245), "Kabur", (255, 244, 210, 255)),
+        ((170, 200, 344, 247), "Mundur", (255, 244, 210, 255)),
+        ((346, 198, 396, 247), "Unit", (255, 255, 255, 255)),
+    ],
+    "025": [
+        ((430, 4, 777, 94), "Hadiah Diraih", (255, 248, 210, 255)),
+        ((445, 234, 686, 293), "Sisa Hadiah", (255, 248, 210, 255)),
+    ],
+    "038": [
+        ((894, 6, 1006, 68), "Sisa", (255, 255, 255, 255)),
+        ((889, 82, 968, 151), "dtk", (255, 244, 210, 255)),
+    ],
+    "039_001": [
+        ((869, 6, 949, 51), "Sisa", (255, 255, 255, 255)),
+        ((962, 4, 1018, 53), "dtk", (255, 244, 210, 255)),
+    ],
+    "047_000": [
+        ((415, 16, 497, 62), "Sisa", (255, 255, 255, 255)),
+        ((407, 88, 456, 129), "dtk", (255, 244, 210, 255)),
+    ],
+    "048": [
+        ((14, 21, 223, 84), "Jenderal Kanan", (255, 250, 224, 255)),
+        ((24, 88, 225, 174), "Jenderal Kiri", (255, 250, 224, 255)),
+    ],
+    "049": [
+        ((605, 228, 662, 269), "org", (255, 244, 210, 255)),
+        ((687, 238, 885, 276), "Diselamatkan", (255, 255, 255, 255)),
+    ],
+}
+
+
+def build_cp_multi(orig: Image.Image, key: str) -> Image.Image:
+    """Stage-specific objective & durability HUD bars (cp_multi_*)."""
+    specs = CP_MULTI_SPECS.get(key)
+    if not specs:
+        return orig.copy()
+    out = _clear_rects(orig, [box for box, _, _ in specs])
+    for box, txt, fill in specs:
+        patch_box(
+            out,
+            box,
+            txt,
+            font_path=FONT_SERIF,
+            fill=fill,
+            stroke_fill=(8, 10, 16, 255),
+            stroke_ratio=0.11,
+            drop_shadow=True,
+            shadow_offset=(2, 2),
+            shadow_blur=1.5,
+            vertical=False,
+            align="center",
+            pad=4,
+        )
     return out
 
 

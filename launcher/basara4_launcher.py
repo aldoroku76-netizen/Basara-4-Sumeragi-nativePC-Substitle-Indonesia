@@ -5529,7 +5529,7 @@ class Launcher(tk.Tk):
             "--mount", f"/app0/nativePS4/rom/game_common.arc={mod_common.resolve()}",
             "--mount", f"/app0/nativePS4/rom/ui={mod_ui.resolve()}",
         ]
-        for sub in ("pl", "st"):
+        for sub in ("em", "pl", "st"):
             mod_sub = mod_rom / sub
             if mod_sub.is_dir():
                 if game_rom and (game_rom / sub).is_dir():

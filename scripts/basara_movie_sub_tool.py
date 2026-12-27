@@ -639,9 +639,10 @@ def _fmt_ass_time(sec: float) -> str:
 
 
 def _build_ass(cues: list[dict], out_ass: Path, vid_w: int = 1920, vid_h: int = 1080) -> None:
-    """Render crisp subtitles with zero delogo blur:
-    - Boxed (BorderStyle=3, ~78% opacity dark text-fitted pill) aligned over original EN/JP text.
-    - Clean (BorderStyle=1, crisp outline, no box) for overlay_only cues with no underlying text.
+    """Render clean transparent BorderStyle=1 subtitles (0 black background boxes).
+
+    When a cue masks baked-in hardsubs via the feathered blur layer, its baseline is aligned
+    directly over the feathered blur region so Indonesian text reads crisply with zero box clutter.
     """
     sx = 1920.0 / max(1, vid_w)
     sy = 1080.0 / max(1, vid_h)
@@ -655,8 +656,7 @@ def _build_ass(cues: list[dict], out_ass: Path, vid_w: int = 1920, vid_h: int = 
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
         "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
         "Alignment, MarginL, MarginR, MarginV, Encoding\n"
-        "Style: Boxed,Palatino Linotype,44,&H00FFFFFF,&H00FFFFFF,&H38000000,&H38000000,-1,0,0,0,100,100,0,0,3,6,0,2,60,60,120,1\n"
-        "Style: Clean,Palatino Linotype,46,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,3.5,1.5,2,80,80,96,1\n\n"
+        "Style: Default,Palatino Linotype,45,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,3.0,1.5,2,60,60,96,1\n\n"
         "[Events]\n"
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )
@@ -668,51 +668,89 @@ def _build_ass(cues: list[dict], out_ass: Path, vid_w: int = 1920, vid_h: int = 
         t_st = _fmt_ass_time(c["start"])
         t_et = _fmt_ass_time(c["end"])
         if c.get("overlay_only"):
-            lines.append(f"Dialogue: 1,{t_st},{t_et},Clean,,0,0,0,,{txt}\n")
+            lines.append(f"Dialogue: 0,{t_st},{t_et},Default,,0,0,0,,{txt}\n")
             continue
         bbox = c.get("bbox")
         if bbox and len(bbox) == 4:
             bx, by, bw, bh = [float(v) for v in bbox]
-            x0 = max(0, int(round(bx * sx)) - 14)
-            y0 = max(0, int(round(by * sy)) - 8)
-            w_px = min(1920 - x0, int(round(bw * sx)) + 28)
-            h_px = min(1080 - y0, int(round(bh * sy)) + 16)
             cx = int(round((bx + bw * 0.5) * sx))
             cy = int(round((by + bh * 0.5) * sy))
             if c.get("cover_exact_bbox") or bh >= 65:
-                # Single clean dark pill strictly covering full JP title card or stacked bilingual bbox (0 double-box seam)
-                max_ln_chars = max((len(ln) for ln in txt.split("\\N")), default=1)
-                min_txt_w = max_ln_chars * 24 + 48
-                pill_w = min(1880, max(w_px, min_txt_w))
-                pill_x0 = max(20, min(1900 - pill_w, cx - pill_w // 2))
                 lines.append(
-                    f"Dialogue: 0,{t_st},{t_et},Clean,,0,0,0,,"
-                    f"{{\\an7\\pos({pill_x0},{y0})\\bord0\\shad0\\1c&H000000&\\1a&H06&\\p1}}"
-                    f"m 0 0 l {pill_w} 0 l {pill_w} {h_px} l 0 {h_px}{{\\p0}}\n"
-                )
-                lines.append(
-                    f"Dialogue: 1,{t_st},{t_et},Clean,,0,0,0,,"
-                    f"{{\\an5\\pos({cx},{cy})\\bord2.0\\shad0}}{txt}\n"
+                    f"Dialogue: 0,{t_st},{t_et},Default,,0,0,0,,{{\\an5\\pos({cx},{cy})}}{txt}\n"
                 )
             else:
-                margin_v = max(16, min(920, int(round(1080 - (by + bh) * sy)) - 6))
-                # Pure single-layer BorderStyle=3 text-fitted pill; pad symmetrically with \h if narrower than EN bbox
-                en_len = len(str(c.get("en", "")))
-                id_lines = txt.split("\\N")
-                padded_lines = []
-                for ln in id_lines:
-                    diff = en_len - len(ln)
-                    if len(id_lines) == 1 and diff > 4:
-                        pad_n = min(12, (diff // 2) + 1)
-                        ln = ("\\h" * pad_n) + ln + ("\\h" * pad_n)
-                    padded_lines.append(ln)
-                out_txt = "\\N".join(padded_lines)
+                margin_v = max(16, min(920, int(round(1080 - (by + bh) * sy)) + 2))
                 lines.append(
-                    f"Dialogue: 1,{t_st},{t_et},Boxed,,0,0,{margin_v},,{out_txt}\n"
+                    f"Dialogue: 0,{t_st},{t_et},Default,,0,0,{margin_v},,{txt}\n"
                 )
         else:
-            lines.append(f"Dialogue: 1,{t_st},{t_et},Boxed,,0,0,120,,{txt}\n")
+            lines.append(f"Dialogue: 0,{t_st},{t_et},Default,,0,0,110,,{txt}\n")
     out_ass.write_text("".join(lines), encoding="utf-8")
+
+
+def _build_feathered_mask_concat(cues: list[dict], vid_w: int, vid_h: int, td: Path) -> Path | None:
+    """Build a lightweight concat-demuxer sequence of 480x270 feathered grayscale alpha PNGs.
+
+    Active only during each non-overlay cue's [mask_start..mask_end] (padded +-0.08s, +10px H, +6px V).
+    GaussianBlur(3.2) at 480x270 scales bilinearly to a silky ~12-14px feathered edge at 1920x1080.
+    """
+    from PIL import Image, ImageDraw, ImageFilter
+
+    masked = [c for c in cues if not c.get("overlay_only") and c.get("bbox") and len(c["bbox"]) == 4]
+    if not masked:
+        return None
+
+    mw, mh = 480, 270
+    sx = mw / max(1, vid_w)
+    sy = mh / max(1, vid_h)
+
+    # Collect sorted event timepoints
+    intervals: list[tuple[float, float, list[int]]] = []
+    for c in masked:
+        st = max(0.0, float(c.get("mask_start", float(c["start"]) - 0.08)))
+        et = max(st + 0.1, float(c.get("mask_end", float(c["end"]) + 0.08)))
+        intervals.append((st, et, [int(v) for v in c["bbox"]]))
+
+    pts = sorted({0.0} | {s for s, _, _ in intervals} | {e for _, e, _ in intervals})
+    blank_p = td / "m_blank.png"
+    Image.new("L", (mw, mh), 0).save(blank_p)
+
+    concat_lines: list[str] = []
+    cache: dict[tuple, Path] = {}
+    for i in range(len(pts) - 1):
+        t0, t1 = pts[i], pts[i + 1]
+        dur = t1 - t0
+        if dur < 0.01:
+            continue
+        mid = (t0 + t1) * 0.5
+        active_boxes = tuple(tuple(bb) for s, e, bb in intervals if s <= mid < e)
+        if not active_boxes:
+            img_p = blank_p
+        else:
+            img_p = cache.get(active_boxes)
+            if img_p is None:
+                im = Image.new("L", (mw, mh), 0)
+                dr = ImageDraw.Draw(im)
+                for bx, by, bw, bh in active_boxes:
+                    x0 = max(0, int(round((bx - 10) * sx)))
+                    y0 = max(0, int(round((by - 6) * sy)))
+                    x1 = min(mw - 1, int(round((bx + bw + 10) * sx)))
+                    y1 = min(mh - 1, int(round((by + bh + 6) * sy)))
+                    dr.rounded_rectangle([x0, y0, x1, y1], radius=4, fill=255)
+                im = im.filter(ImageFilter.GaussianBlur(radius=3.2))
+                img_p = td / f"m_{len(cache):03d}.png"
+                im.save(img_p)
+                cache[active_boxes] = img_p
+        concat_lines.append(f"file '{img_p.as_posix()}'\n")
+        concat_lines.append(f"duration {dur:.3f}\n")
+    # Hold final blank frame past EOF
+    concat_lines.append(f"file '{blank_p.as_posix()}'\n")
+    concat_lines.append("duration 600.000\n")
+    concat_lines.append(f"file '{blank_p.as_posix()}'\n")
+    concat_p = td / "mask_concat.txt"
+    concat_p.write_text("".join(concat_lines), encoding="utf-8")
+    return concat_p
 
 
 def sync_movie_non_mp4(game_dir: Path, mod_root: Path) -> int:
@@ -796,16 +834,31 @@ def apply_movie_subtitles(game_dir: Path, mod_root: Path, progress_cb=None) -> d
         vid_w, vid_h = _get_video_dims(mp4_path)
         tmp_out = dst_dir / (mp4_path.stem + ".tmp.mp4")
         with tempfile.TemporaryDirectory(prefix="bsr4_ass_") as td:
-            ass_p = Path(td) / "sub.ass"
+            td_p = Path(td)
+            ass_p = td_p / "sub.ass"
             _build_ass(cues, ass_p, vid_w, vid_h)
             ass_esc = ass_p.as_posix().replace(":", r"\:")
-            vf_args = ["-vf", f"ass='{ass_esc}'"]
+            mask_concat = _build_feathered_mask_concat(cues, vid_w, vid_h, td_p)
             map_args = _get_stream_map_args(mp4_path)
+            if mask_concat is not None:
+                # Preserve original stream ordering (video vs audio) while routing [vout] as the video stream
+                fc = (
+                    f"[0:v:0]split[orig][b];"
+                    f"[b]gblur=sigma=15:steps=2,format=yuva420p[bl];"
+                    f"[1:v]scale={vid_w}:{vid_h}:flags=bilinear,format=gray[mk];"
+                    f"[bl][mk]alphamerge[bm];"
+                    f"[orig][bm]overlay=shortest=1:eof_action=pass,format=yuv420p,ass='{ass_esc}'[vout]"
+                )
+                fc_map_args: list[str] = []
+                for idx_m in range(0, len(map_args), 2):
+                    val = map_args[idx_m + 1]
+                    fc_map_args += ["-map", "[vout]" if val == "0:v:0" else val]
+                in_args = ["-i", str(mp4_path), "-f", "concat", "-safe", "0", "-i", str(mask_concat), "-filter_complex", fc, *fc_map_args]
+            else:
+                in_args = ["-i", str(mp4_path), "-vf", f"ass='{ass_esc}'", *map_args]
             cmd = [
                 ffmpeg_bin, "-y", "-v", "error",
-                "-i", str(mp4_path),
-                *vf_args,
-                *map_args,
+                *in_args,
                 *enc_flags,
                 "-c:a", "copy",
                 "-brand", "mp42", "-use_editlist", "0", "-movflags", "+faststart",
@@ -815,8 +868,7 @@ def apply_movie_subtitles(game_dir: Path, mod_root: Path, progress_cb=None) -> d
             if r.returncode != 0 or not tmp_out.is_file():
                 fb_cmd = [
                     ffmpeg_bin, "-y", "-v", "error",
-                    "-i", str(mp4_path), *vf_args,
-                    *map_args,
+                    *in_args,
                     "-c:v", "libx264", "-preset", "veryfast", "-profile:v", "high", "-level:v", "4.0",
                     "-bf", "0", "-crf", "21", "-maxrate", "9.5M", "-bufsize", "12M",
                     "-pix_fmt", "yuv420p", "-color_range", "tv", "-g", "30",
@@ -864,7 +916,7 @@ _EN_LEAK_RE = re.compile(
     r"for|but|you|his|her|our|who|how|why|dey|tik|ooo|like|short|walk|royal|road|hot|give|gave|lift|louds|"
     r"rotu|nove|tilkeda|bullshito|goblog|sia|aha)\b"
 )
-_OCR_GARBAGE_RE = re.compile(r"\('|\.ln|[|~^_]|[A-Za-z]\d+[A-Za-z]|[a-z][A-Z]|\bs\.\.\.|^\W+|\bJM\s+a\b|\bKoj\s+uno\b")
+_OCR_GARBAGE_RE = re.compile(r"\('|\.ln|[|~^_]|[A-Za-z]\d+[A-Za-z]|[a-z][A-Z]|\bs\.\.\.|^(?!\.\.\.|['\"(])[^\w\s]+|\bJM\s+a\b|\bKoj\s+uno\b")
 _CJK_RE = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9f]")
 
 

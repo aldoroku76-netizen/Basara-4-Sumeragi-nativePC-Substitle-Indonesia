@@ -658,6 +658,11 @@ def cmd_build_all(args) -> int:
     arc_rels += sorted(p.relative_to(game_rom).as_posix() for p in (game_rom / "ui" / "pl").glob("pl*/pl[0-9][0-9][0-9].arc"))
     arc_rels += sorted(p.relative_to(game_rom).as_posix() for p in (game_rom / "pl").glob("pl[0-9][0-9][0-9]/pl[0-9][0-9][0-9].arc"))
     arc_rels += sorted(p.relative_to(game_rom).as_posix() for p in (game_rom / "pl").glob("pl[0-9][0-9][0-9]/pl[0-9][0-9][0-9]_def.arc"))
+    # Canonical enemy army archives (em/ar000..ar024/arNNN.arc) holding ALL 25 cp_name_army_000..024
+    arc_rels += sorted(p.relative_to(game_rom).as_posix() for p in (game_rom / "em").glob("ar[0-9][0-9][0-9]/ar[0-9][0-9][0-9].arc"))
+    # Stage ARCs holding cp_multi_* objective bars & cd040_011_00 (quick TOC filter)
+    for st_arc in sorted((game_rom / "st").glob("st*/m*/st*_[0-9][0-9][0-9].arc")):
+        arc_rels.append(st_arc.relative_to(game_rom).as_posix())
     # Representative stage ARCs holding cp_name_army_023 & 024 (not present in ui/)
     for extra_st in ("st/st026/m026/m026_00.arc", "st/st028/m028/m028_41.arc"):
         if (game_rom / extra_st).is_file():
@@ -674,7 +679,13 @@ def cmd_build_all(args) -> int:
         "common_004_ID_HQ_ps4": pat.build_common_004,
         "common_021_ID_HQ_ps4": pat.build_common_021,
         "common_026_ID_HQ_ps4": pat.build_common_026,
+        "hud_002_ID_HQ_ps4": pat.build_hud_002,
+        "hud_012_ID_HQ_ps4": pat.build_hud_012,
+        "hud_016_ID_HQ_ps4": pat.build_hud_016,
         "hud_023_ID_HQ_ps4": pat.build_hud_023,
+        "hud_027_ID_HQ_ps4": pat.build_hud_027,
+        "hud_037_ID_HQ_ps4": pat.build_hud_037,
+        "cd040_011_00_ID_HQ_ps4": pat.build_cd040_011_00,
         "mode_006_ID_HQ_ps4": pat.build_mode_006,
         "mode_009_ID_HQ_ps4": pat.build_mode_009,
         "mode_010_ID_HQ_ps4": pat.build_mode_010,
@@ -721,6 +732,7 @@ def cmd_build_all(args) -> int:
         ("sr_name_pl", re.compile(r"^ui\\tex\\jpn\\sr_name_pl\\sr_name_pl_(\d{3})_ID_HQ_ps4$", re.I), pat.build_sr_name_pl),
         ("nenpyo_name_pl", re.compile(r"^ui\\tex\\jpn\\nenpyo_name_pl\\nenpyo_name_pl_(\d{3})_ID_HQ_ps4$", re.I), pat.build_nenpyo_name_pl),
         ("waza", re.compile(r"^ui\\tex\\jpn\\waza\\waza_(\d{3})_ID_HQ_ps4$", re.I), pat.build_waza),
+        ("cp_multi", re.compile(r"^ui\\tex\\jpn\\cp_multi\\cp_multi_([0-9_]+)_ID_HQ_ps4$", re.I), pat.build_cp_multi),
     ]
 
     unique_jobs: dict[str, tuple[str, bytes, object]] = {}
@@ -739,6 +751,12 @@ def cmd_build_all(args) -> int:
                 for gkey, rx, nfn in nameplate_patterns:
                     m = rx.match(e.name)
                     if m:
+                        if gkey == "cp_multi":
+                            ckey = m.group(1)
+                            if ckey in pat.CP_MULTI_SPECS:
+                                group_key = gkey
+                                matched_fn = lambda im, k=ckey, f=nfn: f(im, k)
+                            break
                         cid = int(m.group(1))
                         ok = (
                             (gkey == "id_name_officer" and cid in pat.OFFICER_NAMES)
@@ -922,12 +940,12 @@ def export_payload(game_dir: Path, mod_root: Path, out_zip: Path) -> dict:
     game_rom = game_dir / "nativePS4" / "rom"
     mod_rom = mod_root / "nativePS4" / "rom"
 
-    # Find all standalone (st_nlink == 1) modified ARCs under game_common.arc, ui/, pl/
+    # Find all standalone (st_nlink == 1) modified ARCs under game_common.arc, ui/, pl/, em/, st/
     mod_arcs: list[str] = []
     gc = mod_rom / "game_common.arc"
     if gc.is_file() and gc.stat().st_nlink == 1:
         mod_arcs.append("game_common.arc")
-    for sub in ("ui", "pl"):
+    for sub in ("ui", "pl", "em"):
         sub_dir = mod_rom / sub
         if not sub_dir.is_dir():
             continue
@@ -960,23 +978,31 @@ def export_payload(game_dir: Path, mod_root: Path, out_zip: Path) -> dict:
             if m_raw != g_raw:
                 tex_blobs[me.name] = m_raw
                 changed_names.append(me.name)
-        if changed_names:
+        if changed_names and not rel.startswith("em/"):
             arc_map[rel] = changed_names
 
-    # Include cp_name_army_023 & 024 blobs from representative stage ARCs so apply-payload --include-st injects all 25
-    for extra_st in ("st/st026/m026/m026_00.arc", "st/st028/m028/m028_41.arc"):
-        gp = game_rom / extra_st
-        mp = mod_rom / extra_st
-        if not (gp.is_file() and mp.is_file() and mp.stat().st_nlink == 1):
-            continue
-        ga = ArcV7.load(gp)
-        ma = ArcV7.load(mp)
-        g_tex = {e.name: e for e in ga.entries if e.type_hash == TEX_TYPE_HASH}
-        for me in ma.entries:
-            if me.type_hash == TEX_TYPE_HASH and "cp_name_army_" in me.name.lower() and me.name in g_tex and me.name not in tex_blobs:
-                m_raw = ma.get_decompressed(me)
-                if m_raw != ga.get_decompressed(g_tex[me.name]):
-                    tex_blobs[me.name] = m_raw
+    # Include stage-only modified TEX blobs (cp_multi_*, cd040_011_00, cp_name_army_023/024)
+    st_mod_dir = mod_rom / "st"
+    if st_mod_dir.is_dir():
+        for dp, dn, fn in os.walk(st_mod_dir):
+            dn[:] = [d for d in dn if not _is_junction(Path(dp) / d)]
+            for f in fn:
+                fp = Path(dp) / f
+                if not f.lower().endswith(".arc") or fp.stat().st_nlink != 1:
+                    continue
+                rel = fp.relative_to(mod_rom).as_posix()
+                gp = game_rom / rel
+                if not gp.is_file():
+                    continue
+                ga = ArcV7.load(gp)
+                ma = ArcV7.load(fp)
+                g_tex = {e.name: e for e in ga.entries if e.type_hash == TEX_TYPE_HASH}
+                for me in ma.entries:
+                    if me.type_hash != TEX_TYPE_HASH or me.name not in g_tex or me.name in tex_blobs:
+                        continue
+                    m_raw = ma.get_decompressed(me)
+                    if m_raw != ga.get_decompressed(g_tex[me.name]):
+                        tex_blobs[me.name] = m_raw
 
     name_to_id = {nm: f"tex_{i:04d}.bin" for i, nm in enumerate(sorted(tex_blobs))}
     manifest = {
@@ -1153,6 +1179,46 @@ def apply_payload(
             if done % 10 == 0 or done == total_core:
                 pct = 8 + int(done / total_core * (40 if include_st else 82))
                 _emit(pct, f"Patching UI, nameplates & character ARCs ({done}/{total_core})...")
+
+    # Patch enemy army archives (rom/em/ar000..ar024/*.arc) with all 25 cp_name_army_000..024 blobs
+    em_patched = 0
+    if tex_by_name and (game_rom / "em").is_dir():
+        em_arcs = []
+        for ap in sorted((game_rom / "em").rglob("*.arc")):
+            with open(ap, "rb") as f:
+                hdr = f.read(8)
+                if len(hdr) < 8 or hdr[:4] != b"ARC\x00":
+                    continue
+                _, cnt = struct.unpack_from("<HH", hdr, 4)
+                toc = f.read(cnt * 80)
+                for i in range(cnt):
+                    th = struct.unpack_from("<I", toc, i * 80 + 64)[0]
+                    if th == TEX_TYPE_HASH:
+                        nm = toc[i * 80 : i * 80 + 64].split(b"\x00", 1)[0].decode("ascii", errors="ignore")
+                        if nm in tex_by_name:
+                            em_arcs.append(ap.relative_to(game_rom).as_posix())
+                            break
+
+        def _patch_em_one(rel: str) -> int:
+            arc = ArcV7.load(game_rom / rel)
+            arc_chg = False
+            for e in list(arc.entries):
+                if e.type_hash == TEX_TYPE_HASH and e.name in tex_by_name:
+                    if arc.replace_entry_bytes(e.name, tex_by_name[e.name], type_hash=TEX_TYPE_HASH):
+                        arc_chg = True
+            if arc_chg:
+                dst = _safe_dst(rel)
+                if dst.exists() or dst.is_symlink():
+                    dst.unlink()
+                dst.write_bytes(arc.to_bytes())
+                return 1
+            return 0
+
+        if em_arcs:
+            with ThreadPoolExecutor(max_workers=workers) as ex:
+                for res in ex.map(_patch_em_one, em_arcs):
+                    em_patched += res
+        _sync_vfs_recursive(game_rom / "em", mod_rom / "em")
 
     # Sync VFS hardlinks/junctions for ui and pl
     for sub in ("ui", "pl"):
